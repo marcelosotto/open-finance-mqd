@@ -1,0 +1,27 @@
+# 02 — Regras entre páginas
+
+```mermaid
+sequenceDiagram
+  participant C as Coletor
+  participant L as Log (via ingestão)
+  participant V as Validador
+  participant CH as ClickHouse
+
+  loop Cada página
+    C->>L: resposta.capturada (página n, trace pn)
+    L->>V: Valida a página como em 01
+  end
+  alt Paginação abortada
+    Note over C: Não envia paginacao.concluida
+  else Chegou ao fim (sem links.next)
+    C->>L: paginacao.concluida (resumo de cada página)
+    L->>V: Evento de paginação
+    V->>V: Soma dos registros × meta.totalRecords
+    V->>V: transactionId repetido entre páginas
+    opt Há erro
+      V->>CH: Erros business no trace da primeira página
+    end
+  end
+```
+
+O resumo leva só a contagem e os `transactionId`, não os corpos. As páginas já foram validadas uma a uma ([RN35](../../01-requisitos/regras-de-negocio.md#rn35) a [RN37](../../01-requisitos/regras-de-negocio.md#rn37)).
