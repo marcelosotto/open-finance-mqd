@@ -1,0 +1,17 @@
+# Perguntas em aberto
+
+Perguntas de negócio que mudam o desenho do MQD. Nenhuma foi respondida ainda. A opção A é a recomendada, e a documentação já foi escrita com ela, sempre citando a pergunta.
+
+| ID | Pergunta | Opções | Muda |
+|---|---|---|---|
+| <a id="pa01"></a>PA01 | **Papel.** A obrigação do MQD recai sobre a transmissora ([F04](../00-visao-geral/referencias.md#f04), [F10](../00-visao-geral/referencias.md#f10)), mas o cliente oficial também tem modo receptor. O MQD interno valida os dois papéis? | A) Os dois, separados; só a transmissora entra na prévia do IQD. B) Só a transmissora. | Contrato com o Coletor, agregados, gatilho A4 |
+| <a id="pa02"></a>PA02 | **Retorno oficial.** Por qual canal chegam os tickets semanais e o IQD mensal (portal, chamado, e-mail, exportação do painel em CSV ou Excel)? Dá para ter exemplos anonimizados? | A) Exportação em CSV, carregada à mão, com exemplos para desenhar o importador. B) Adiar a conciliação. | UC09 e UC10, RN70 a RN72 |
+| <a id="pa03"></a>PA03 | **Outras instituições.** O resultado sobre o papel receptora é só para uso interno, ou vai ser levado às transmissoras? | A) Uso interno, com evidência pronta para levar. B) Relatório formal por instituição. | UC de relatório (adiado), retenção da evidência |
+| <a id="pa04"></a>PA04 | **Retenção e LGPD.** É permitido guardar o payload mascarado de resposta inválida? E o corpo bruto no log de ingestão, por 7 dias? | A) Payload mascarado por 7 dias, resultados por 90, agregados por 400 e log bruto por 7. B) Sem payload, só campo, tipo e valor mascarado, e log bruto por 1 dia. | RN44, ADR-003, ADR-006, reprocessamento |
+| <a id="pa05"></a>PA05 | **Infraestrutura.** A empresa já opera ClickHouse? Opera Kafka ou RabbitMQ? Qual banco de estado é o padrão? | A) ClickHouse + o broker já operado (Streams, se for RabbitMQ) + MongoDB para estado, como o simulador. B) Outra combinação, com ADR. | ADR-003, ADR-004, C2 |
+| <a id="pa06"></a>PA06 | **Latência do alerta.** Detectar em até 1 hora atende? | A) Agregado por hora, alerta em até 1 h. B) Quase em tempo real (minutos). C) Diário. | Agregados e alertas |
+| <a id="pa07"></a>PA07 | **Volume.** Quantas respostas 2xx por dia, em cada papel, qual é o pico por segundo e qual é o tamanho típico do corpo? | Números | RNF01, amostragem, custo |
+| <a id="pa08"></a>PA08 | **Destino dos alertas.** Quem recebe cada gatilho, e por qual canal? | A) Canal do time da plataforma para A1, A2 e A5; conformidade para A3; A4 só no painel. B) Ferramenta de incidentes. | UC07 |
+| <a id="pa09"></a>PA09 | **Painel.** Um painel da plataforma, compartilhado com o PCM, ou um painel só do MQD? | A) Painel único da plataforma, com a aba de qualidade. B) Painel próprio. C) Ferramenta de observabilidade existente. | C2, spec 007 |
+| <a id="pa10"></a>PA10 | **Diferença de régua.** A régua interna sai das specs públicas, e a oficial vem do servidor central. Uma diferença pequena, medida pela conciliação, é aceitável? | A) Sim, com meta de até 1 ponto percentual no IC. B) Não; buscar acesso aos schemas centrais. | PR07, ADR-002, RN72 |
+| <a id="pa11"></a>PA11 | **Cliente oficial.** A instituição roda o cliente oficial nos dois modos? Dá para ler as métricas dele (Prometheus ou OpenTelemetry) para estimar o FC? E o Coletor pode encaminhar ao cliente oficial a mesma resposta que entrega ao MQD? | A) Sim às três: o MQD lê as métricas do cliente, e o Coletor alimenta os dois. B) O cliente oficial segue isolado, e o FC fica "não informado". | RN73, C1, contrato do Coletor |
