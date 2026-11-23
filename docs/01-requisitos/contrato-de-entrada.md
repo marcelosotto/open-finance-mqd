@@ -11,7 +11,7 @@ Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](re
 - O mesmo jeito de medir vale nos dois lados. A biblioteca envia em segundo plano, fora do caminho da chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Ambiente:** produção, com dado real. Em homologação e no ambiente local, o Simulador faz o papel das outras instituições.
 - **Filtro na origem:** a biblioteca só envia ao Validador MQD respostas `GET` 2XX com corpo, por um filtro configurável. É a minimização da LGPD. Os demais eventos não chegam ([RN12](regras-de-negocio.md#rn12)).
-- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só o pseudônimo pronto (`documentHash`) e nunca o documento ([RN17](regras-de-negocio.md#rn17)).
+- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só o pseudônimo pronto (`documentHash`) e nunca o documento nem a chave ([RN17](regras-de-negocio.md#rn17)).
 
 ## Como chega
 - Pelo **ingestor do próprio Validador MQD** ([ADR-003](../05-adr/ADR-003-ingestao.md)). Cada módulo tem o seu ingestor: o Validador PCM recebe da mesma biblioteca só os metadados, e nunca o corpo.
@@ -56,12 +56,12 @@ Um por resposta `GET` 2XX com corpo, nos dois papéis. Os nomes que existem no r
 | `correlationId` | texto (até 100) | Não | Liga as páginas de uma consulta paginada | — |
 | `timestamp` | data-hora UTC com milissegundos | Sim | Série por hora | — |
 | `query` | texto | Sim (vazio se não houver) | Janela de datas ([RN31](regras-de-negocio.md#rn31)) | — |
-| `consentId`, `resourceId` | texto | Não | Investigação | `consentID` |
+| `consentId`, `resourceId` | texto | Não | Investigação. O `consentId` é gravado para a busca ([RN18](regras-de-negocio.md#rn18)) | `consentID` |
 | `page` | inteiro ≥ 1 | Sim | Ligação com `paginacao.concluida`; 1 fora da paginação | — |
 | `body` | JSON | Sim, salvo com `bodySkipReason` | Validação ([RN20](regras-de-negocio.md#rn20)). A biblioteca envia sempre o corpo; o claim check (`bodyRef`), se for preciso, nasce dentro do ingestor ([ADR-003](../05-adr/ADR-003-ingestao.md)) | Corpo do `POST /ValidateResponse` |
 | `bodyBytes` | inteiro | Sim | Limite de tamanho ([RN27](regras-de-negocio.md#rn27)) | — |
 | `bodySkipReason` | `corpo_grande_demais` ou vazio | Não | Acima do teto absoluto da biblioteca, o evento chega sem corpo e recebe `body_too_large` ([RN27](regras-de-negocio.md#rn27)) | — |
-| `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente (HMAC-SHA256 do documento). Não usado nem gravado na primeira versão ([RN17](regras-de-negocio.md#rn17)) | — |
+| `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente (HMAC-SHA256 do documento). Gravado em `validacoes` para a busca do atendimento, atrás de chave de implantação e pendente do jurídico ([RN17](regras-de-negocio.md#rn17)) | — |
 | `hmacKeyVersion` | texto | Sim se houver `documentHash` | Saber com qual versão da chave o pseudônimo foi feito | — |
 
 **O que o Validador MQD não recebe:** o documento do cliente em claro, a chave HMAC, o token e a URL real com identificadores. Se um dado pessoal vier dentro do corpo, a máscara trata ([RN40](regras-de-negocio.md#rn40)).
@@ -101,3 +101,4 @@ Conferido contra o contrato de envio do Coletor 0.4.0 em 23/11/2026. A lista ant
 | `paginacao.concluida` só com `role` `CLIENT` (coleta ativa) | ✅ Fechado |
 | Campos só de `chamada.capturada` (`processTimespan`, `timeToFirstByte`, `outcome`, `statusOrigin`, `path`, `additionalInfo`, `errorCodes`): o Validador MQD não consome esse evento | ✅ Fora do escopo |
 | Corpo sem máscara no log: proposta de 7 dias com acesso restrito | ⏳ Pendente do jurídico ([PA04](perguntas.md#pa04)) |
+| `accountHash`, pedido pelo back-office para a versão 0.5.0: ainda não está no contrato de envio. Quando entrar, é gravado como o `documentHash` ([RN18](regras-de-negocio.md#rn18)) | ⏳ Pendente do Coletor |

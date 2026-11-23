@@ -55,6 +55,14 @@ erDiagram
     int erros_negocio
     int erros_cabecalho
     int custo_us
+    string consent_id
+    string document_hash
+    string account_hash
+    string hmac_key_version
+    string log_topico
+    int log_particao
+    long log_offset
+    string body_ref
     string reprocessamento_id
     bool substituida
   }
@@ -131,7 +139,7 @@ Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da ins
 
 | Tabela | Grão | Ordenação | Retenção ([RN44](../01-requisitos/regras-de-negocio.md#rn44)) |
 |---|---|---|---|
-| `validacoes` | Uma linha por resposta avaliada | `(role, contraparte, endpoint, validado_em)` | 90 dias |
+| `validacoes` | Uma linha por resposta avaliada. Guarda também `consent_id`, os pseudônimos (`document_hash`, `account_hash`, `hmac_key_version`, atrás de chave de implantação, [RN17](../01-requisitos/regras-de-negocio.md#rn17)) e a posição do corpo no log (`log_topico`, `log_particao`, `log_offset` ou `body_ref`, [RN45](../01-requisitos/regras-de-negocio.md#rn45)) | `(role, contraparte, endpoint, validado_em)` | 90 dias |
 | `erros_validacao` | Resposta × campo × tipo de erro, com `ocorrencias` | `(role, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 90 dias |
 | `xfapi_por_erro` | Até 50 `x-fapi-interaction-id` por erro e hora ([RN29](../01-requisitos/regras-de-negocio.md#rn29)) | `(role, contraparte, endpoint, campo, tipo_oficial, hora)` | 90 dias |
 | `amostras` | Payload mascarado, dentro da cota ([RN43](../01-requisitos/regras-de-negocio.md#rn43)) | `(role, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 7 dias |
@@ -139,6 +147,7 @@ Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da ins
 | `endpoints_nao_suportados` (MV) | Hora × endpoint × versão: contagem de `no_schema` ([RN16](../01-requisitos/regras-de-negocio.md#rn16)) | — | 13 meses |
 | `qualidade_1h` (MV) | Hora × `role` × `source` × contraparte × família × endpoint × versão × `schema_hash`: recebidas, validadas, inválidas por schema, inválidas por qualquer origem, não validadas, registros, p95 do custo | — | 13 meses |
 | `erros_1h` (MV) | Hora × `role` × `source` × contraparte × endpoint × origem da regra × campo × tipo: respostas, ocorrências, última vez, exemplo | — | 13 meses |
+| `busca_validacoes` (MV) | Uma linha por chave de busca de cada validação: `tipo_chave` (`document_hash`, `account_hash`, `consent_id` ou `fapi_interaction_id`), `chave`, `hmac_key_version`, `validado_em`, `trace_id`, `role`. Serve a busca do atendimento em até 1 s ([RNF14](../01-requisitos/requisitos.md#rnf14)) | `(tipo_chave, chave, validado_em)` | 90 dias |
 | `log_ingestao` | Um registro por evento recebido pelo ingestor: lote, produtor, `eventId`, aceito ou recusado e motivo. Só metadados, sem corpo | `(recebido_em, producer)` | 30 dias |
 | `ciclo_erro` (MV) | Primeira e última vez, e `trace_id` da primeira ocorrência, por erro | — | Sem expiração |
 
@@ -160,7 +169,7 @@ Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da ins
 | `conciliacoes` | Diferenças por família e mês | — |
 | `itens_calibragem` | Situação de cada item | — |
 | `reprocessamentos` | Período, régua, situação, offset | Retomável |
-| `historico` | Quem mudou o quê, antes e depois | Toda escrita de configuração, régua e retorno |
+| `historico` | Quem mudou o quê, antes e depois, com `X-Correlation-Id`, `X-Usuario`, `X-Perfil`, `X-Motivo`, `X-Aprovador` e `X-Proposta-Id` ([RN82](../01-requisitos/regras-de-negocio.md#rn82)) | Toda escrita de configuração, régua, alerta, retorno e reprocessamento; todo acesso ao corpo bruto; toda busca por pseudônimo, sem o hash ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) |
 
 ## Redis
 | Chave | Conteúdo | Expira |
@@ -170,5 +179,6 @@ Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da ins
 
 ## O que não é gravado
 - O corpo sem máscara: só existe nos tópicos do MQD no Kafka, por 7 dias e com acesso restrito ([PR05](../00-visao-geral/premissas.md#pr05), [RN44](../01-requisitos/regras-de-negocio.md#rn44)).
-- O documento do cliente. Ele nunca chega em claro fora do corpo, e o pseudônimo (`documentHash`) que vem no evento não é gravado na primeira versão ([RN17](../01-requisitos/regras-de-negocio.md#rn17)).
+- O documento e a conta do cliente em claro. Eles nunca chegam fora do corpo; o que se grava é o pseudônimo (`documentHash`, `accountHash`), atrás de chave de implantação e pendente do jurídico ([RN17](../01-requisitos/regras-de-negocio.md#rn17), [RN18](../01-requisitos/regras-de-negocio.md#rn18)).
+- O corpo mascarado que a API mostra sob demanda: ele é montado em memória a cada pedido ([RN45](../01-requisitos/regras-de-negocio.md#rn45)).
 - A resposta válida: grava só o resultado, sem payload.

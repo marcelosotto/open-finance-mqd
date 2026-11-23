@@ -23,6 +23,8 @@ Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio]
 | **Origem do tráfego (`source`)** | `trafego`, `coleta` ou `carga`. Só o `SERVER` com `trafego` em produção entra na prévia. |
 | **Biblioteca de captura** | Parte do Coletor que mede nos sistemas que chamam e nas APIs que respondem, e envia ao ingestor de cada validador. |
 | **Ingestor** | Endpoint próprio do Validador MQD que recebe os lotes e grava no Kafka. |
+| **BFF** | Porta única do back-office para as APIs dos módulos. É o único cliente da API do Validador MQD. |
+| **Chave de implantação** | Ajuste que só muda com uma nova implantação, fora da configuração do back-office. Liga a gravação de pseudônimos e o acesso ao corpo bruto. |
 | **Pseudônimo do cliente** | HMAC do documento (`documentHash`), feito pela biblioteca com a chave da plataforma; a versão da chave vai em `hmacKeyVersion`. |
 | **Origem da regra** | `schema` (régua do MQD), `header` (cabeçalho) ou `business` (negócio e paginação). |
 | **Tipo de erro** | Nome oficial do erro, igual ao do cliente oficial (`required`, `pattern`, `invalid_type`...). |

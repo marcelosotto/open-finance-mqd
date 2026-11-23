@@ -8,7 +8,8 @@ flowchart TB
   user(["<b>Analista, conformidade e operador</b>"])
 
   subgraph plat["Plataforma"]
-    bo["<b>Back-office</b><br/><small>login único · menus MQD, PCM e Coletor</small>"]
+    bo["<b>Back-office</b><br/><small>portal interno · login único<br/>menus MQD, PCM e Coletor</small>"]
+    bff["<b>BFF</b><br/><small>perfis atendimento, configuracao<br/>e engenharia</small>"]
   end
 
   subgraph mqd["Validador MQD"]
@@ -40,10 +41,10 @@ flowchart TB
   agg -->|"amarelo e vermelho"| chat
   agg -->|"vermelho"| inc
   agg -.->|"lê métricas (Prometheus), se houver"| cli
-  user --> bo -->|"menu MQD"| api
+  user --> bo --> bff -->|"token de serviço ou mTLS<br/>OpenAPI 3.1"| api
   api --> ch
   api --> est
-  api -->|"reprocessar: ler do offset"| log
+  api -->|"reprocessar e ler o corpo pelo offset"| log
   specs -.->|"Empacotadas na imagem"| val
 ```
 
@@ -53,7 +54,7 @@ flowchart TB
 | Kafka | Releitura para reprocessar. Cluster compartilhado da plataforma, com tópicos, ACL e retenção do MQD ([ADR-003](../../05-adr/ADR-003-ingestao.md)) |
 | Worker de validação | Consome CPU e escala sozinho, por partição do log. Fica fora do caminho da chamada ([PR04](../../00-visao-geral/premissas.md#pr04)) |
 | Avaliador | Roda por janela, não por evento. Separado para que um alerta lento não atrase a validação |
-| API do Validador MQD | Leitura para o menu MQD do back-office, configuração, carga do retorno oficial e pedido de reprocessamento |
+| API do Validador MQD | Só o BFF chama. Busca, corpo mascarado e bruto, indicadores, configuração, carga do retorno oficial e reprocessamento ([ADR-009](../../05-adr/ADR-009-api-para-o-back-office.md), [contrato](../../../openapi/validador-mqd.yaml)) |
 | ClickHouse | Volume e agregados por hora. Gerenciado em BYOC, na conta de nuvem da instituição, com um banco por módulo ([ADR-004](../../05-adr/ADR-004-clickhouse-e-estado.md)) |
 | MongoDB | Estado com transição atômica e histórico ([ADR-004](../../05-adr/ADR-004-clickhouse-e-estado.md)) |
 | Redis | Idempotência e cota de amostras compartilhadas entre instâncias ([RN13](../../01-requisitos/regras-de-negocio.md#rn13), [RN43](../../01-requisitos/regras-de-negocio.md#rn43)) |

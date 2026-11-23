@@ -28,6 +28,7 @@ Fase de documentação. Ainda não há código. Toda a documentação está em *
 | [03-design](docs/03-design/) | [Modelo de domínio](docs/03-design/classes/modelo-de-dominio.md) e [diagramas de sequência](docs/03-design/sequencia/README.md) |
 | [04-dados](docs/04-dados/modelo-de-dados.md) | MER e modelo de dados |
 | [05-adr](docs/05-adr/README.md) | Decisões de arquitetura |
+| [openapi](openapi/validador-mqd.yaml) | Contrato OpenAPI 3.1 da API do Validador MQD para o back-office ([ADR-009](docs/05-adr/ADR-009-api-para-o-back-office.md)) |
 | [06-testes](docs/06-testes/estrategia-de-testes.md) | Estratégia de testes |
 | [07-gerenciamento](docs/07-gerenciamento/README.md) | Riscos, sequência de specs e insumo da constituição |
 

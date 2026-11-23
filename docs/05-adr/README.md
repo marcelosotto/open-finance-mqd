@@ -12,3 +12,4 @@ Um desvio da regra oficial só existe com ADR. As RNs com origem `Desvio` citam 
 | [006](ADR-006-mascaramento-antes-de-gravar.md) | Máscara antes de gravar | Proposto |
 | [007](ADR-007-gherkin-reqnroll.md) | Cenários Gherkin executados com Reqnroll | Proposto |
 | [008](ADR-008-amostragem-deterministica.md) | Amostragem determinística, com 100% como padrão | Proposto (desvio) |
+| [009](ADR-009-api-para-o-back-office.md) | API do Validador MQD para o back-office | Proposto |

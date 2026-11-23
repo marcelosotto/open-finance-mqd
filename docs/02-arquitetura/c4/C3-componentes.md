@@ -113,10 +113,13 @@ flowchart LR
 
 ## API do Validador MQD
 
-Atende ao menu MQD do back-office comum da plataforma ([PA09](../../01-requisitos/perguntas.md#pa09)).
+Atende ao menu MQD do back-office comum da plataforma, só pelo BFF ([PA09](../../01-requisitos/perguntas.md#pa09), [ADR-009](../../05-adr/ADR-009-api-para-o-back-office.md)). O contrato está em [`openapi/validador-mqd.yaml`](../../../openapi/validador-mqd.yaml).
 
 | Módulo | Responsabilidade | Regras |
 |---|---|---|
+| Acesso e histórico | Token de serviço ou mTLS, cabeçalhos do BFF, `ETag` e `If-Match`, `problem+json` | [RN82](../../01-requisitos/regras-de-negocio.md#rn82), [RN83](../../01-requisitos/regras-de-negocio.md#rn83) |
+| Busca | Por pseudônimo, `consentId` ou `fapiInteractionId`, na tabela `busca_validacoes` | [RN84](../../01-requisitos/regras-de-negocio.md#rn84), [RNF14](../../01-requisitos/requisitos.md#rnf14) |
+| Corpo | Mascarado em memória a partir da amostra ou do log; bruto desligado por chave de implantação | [RN45](../../01-requisitos/regras-de-negocio.md#rn45), [RN46](../../01-requisitos/regras-de-negocio.md#rn46) |
 | Leitura | Visão geral, instituições, endpoints, campos, novos e resolvidos, respostas por `trace_id` e régua em uso. Lê os agregados; as tabelas cruas, só no detalhe | [RF08](../../01-requisitos/requisitos.md#rf08), [RF11](../../01-requisitos/requisitos.md#rf11) |
 | Prévia | IQD do mês por família | [RF07](../../01-requisitos/requisitos.md#rf07) |
 | Régua | Gerar, comparar e ativar | [RF02](../../01-requisitos/requisitos.md#rf02) |
