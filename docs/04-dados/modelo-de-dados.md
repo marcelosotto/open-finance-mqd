@@ -168,5 +168,5 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 
 ## O que não é gravado
 - O corpo sem máscara: só existe no Kafka, por 7 dias e com acesso restrito ([PR05](../00-visao-geral/premissas.md#pr05), [RN44](../01-requisitos/regras-de-negocio.md#rn44)).
-- O documento do cliente. Ele nunca chega em claro fora do corpo, e o apelido (`customerPseudonym`) que vem no evento não é gravado na primeira versão ([RN17](../01-requisitos/regras-de-negocio.md#rn17)).
+- O documento do cliente. Ele nunca chega em claro fora do corpo, e o pseudônimo (`documentHash`) que vem no evento não é gravado na primeira versão ([RN17](../01-requisitos/regras-de-negocio.md#rn17)).
 - A resposta válida: grava só o resultado, sem payload.

@@ -107,7 +107,7 @@ O usuário levantou uma hipótese: um endpoint que aceite muito volume e enfilei
   - Tópico com o corpo bruto: 7 dias, com acesso restrito ao ingestor e aos consumidores. É a janela de reprocessamento.
   - Log de ingestão, só com metadados (lote, produtor, `eventId`, aceito ou recusado e motivo): 30 dias.
   - Se for decidido guardar o bruto por mais tempo, a opção (d) entra como arquivo de longo prazo, não como caminho principal.
-- **Corpos grandes:** acima do limite de mensagem, usar claim check. O corpo vai para object storage com a mesma retenção, e o evento leva `bodyRef`.
+- **Corpos grandes:** a biblioteca envia sempre o corpo. Acima do limite de mensagem do log, o ingestor usa claim check: o corpo vai para object storage com a mesma retenção, e o evento no log leva `bodyRef`. Acima do teto absoluto da biblioteca, o evento chega sem corpo e com `bodySkipReason`.
 - **Rejeitadas:**
   - API de ingestão única da plataforma: o corpo transitaria por um serviço comum aos módulos, e o dono ficaria em aberto.
   - Filas clássicas: sem releitura.
@@ -128,7 +128,7 @@ flowchart LR
 ## Consequências
 
 - A biblioteca de captura não conhece o broker. Trocar o broker não muda o contrato.
-- O contrato de saída do Coletor precisa trocar a API única pelos dois ingestores ([contrato de entrada](../01-requisitos/contrato-de-entrada.md#diferencas-coletor)).
+- O contrato de envio do Coletor (0.4.0) já troca a API única pelos dois ingestores ([diferenças fechadas](../01-requisitos/contrato-de-entrada.md#diferencas-coletor)).
 - Reprocessar é reler o tópico a partir de um offset (ou de uma data) com a régua nova e gravar com o `schema_hash` novo. Os agregados precisam aceitar duas réguas no mesmo período.
 - O corpo sem máscara existe no tópico durante a retenção. O acesso ao tópico fica restrito ao ingestor e aos consumidores.
 - O lag do consumidor vira métrica de saúde e alerta.

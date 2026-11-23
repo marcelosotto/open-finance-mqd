@@ -1,6 +1,6 @@
 # Contrato de entrada (biblioteca de captura → Validador MQD)
 
-> **Pendente de alinhamento com o Coletor.** Este documento diz o que o Validador MQD **assume receber**. O contrato que vale é o de saída do Coletor (versão 0.1.0, rascunho). Os nomes dos campos abaixo já são os dele. Quando ele for aprovado, este arquivo passa a só apontar para ele e listar as diferenças.
+> **Alinhado ao contrato de envio do Coletor 0.4.0 (rascunho).** Este documento diz o que o Validador MQD **recebe**. O contrato que vale é o de envio do Coletor, e os nomes dos campos abaixo são os dele, iguais aos do Validador PCM. A conferência está no fim, em [Diferenças com o Coletor](#diferencas-coletor).
 
 Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](regras-de-negocio.md#entrada) · [UC01](casos-de-uso/README.md#uc01)
 
@@ -11,7 +11,7 @@ Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](re
 - O mesmo jeito de medir vale nos dois lados. A biblioteca envia em segundo plano, fora do caminho da chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Ambiente:** produção, com dado real. Em homologação e no ambiente local, o Simulador faz o papel das outras instituições.
 - **Filtro na origem:** a biblioteca só envia ao Validador MQD respostas `GET` 2XX com corpo, por um filtro configurável. É a minimização da LGPD. Os demais eventos não chegam ([RN12](regras-de-negocio.md#rn12)).
-- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só o apelido pronto e nunca o documento ([RN17](regras-de-negocio.md#rn17)).
+- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só o pseudônimo pronto (`documentHash`) e nunca o documento ([RN17](regras-de-negocio.md#rn17)).
 
 ## Como chega
 - Pelo **ingestor do próprio Validador MQD** ([ADR-003](../05-adr/ADR-003-ingestao.md)). Cada módulo tem o seu ingestor: o Validador PCM recebe da mesma biblioteca só os metadados, e nunca o corpo.
@@ -51,18 +51,18 @@ Um por resposta `GET` 2XX com corpo, nos dois papéis. Os nomes que existem no r
 | `frequencyClass` | texto | Sim | Amostragem ([RN28](regras-de-negocio.md#rn28)) | Taxa por vazão |
 | `httpMethod` | `GET` | Sim | Defesa do filtro ([RN12](regras-de-negocio.md#rn12)) | — |
 | `statusCode` | inteiro (2XX) | Sim | Defesa do filtro ([RN12](regras-de-negocio.md#rn12)) | — |
-| `fapiInteractionId` | UUID | Sim | No `CLIENT`, o valor enviado. No `SERVER`, o recebido. Regra de cabeçalho ([RN30](regras-de-negocio.md#rn30)) | — |
-| `fapiInteractionIdResponse` | UUID ou vazio | Sim (vazio é erro) | Regra de cabeçalho; vira o `trace_id` | `x-fapi-interaction-id` |
+| `fapiInteractionId` | UUID | Sim | No `CLIENT`, o valor enviado na requisição. No `SERVER`, o valor usado na resposta: o recebido ou, se não veio, o que a instituição gerou. Vira o `trace_id` | `x-fapi-interaction-id` |
+| `receivedFapiInteractionId` | UUID ou vazio | Sim | No `CLIENT`, o valor que voltou na resposta: vazio ou diferente é erro de cabeçalho ([RN30](regras-de-negocio.md#rn30)). No `SERVER`, o valor que veio na requisição; vazio quer dizer que a instituição gerou o valor e não é erro | — |
 | `correlationId` | texto (até 100) | Não | Liga as páginas de uma consulta paginada | — |
 | `timestamp` | data-hora UTC com milissegundos | Sim | Série por hora | — |
 | `query` | texto | Sim (vazio se não houver) | Janela de datas ([RN31](regras-de-negocio.md#rn31)) | — |
 | `consentId`, `resourceId` | texto | Não | Investigação | `consentID` |
 | `page` | inteiro ≥ 1 | Sim | Ligação com `paginacao.concluida`; 1 fora da paginação | — |
-| `body` | JSON | Um de `body` ou `bodyRef` | Validação ([RN20](regras-de-negocio.md#rn20)) | Corpo do `POST /ValidateResponse` |
-| `bodyRef` | URI | Um de `body` ou `bodyRef` | Claim check, quando o corpo passa do limite de mensagem ([ADR-003](../05-adr/ADR-003-ingestao.md)) | — |
+| `body` | JSON | Sim, salvo com `bodySkipReason` | Validação ([RN20](regras-de-negocio.md#rn20)). A biblioteca envia sempre o corpo; o claim check (`bodyRef`), se for preciso, nasce dentro do ingestor ([ADR-003](../05-adr/ADR-003-ingestao.md)) | Corpo do `POST /ValidateResponse` |
 | `bodyBytes` | inteiro | Sim | Limite de tamanho ([RN27](regras-de-negocio.md#rn27)) | — |
-| `customerPseudonym` | 64 hex ou vazio | Não | Não usado nem gravado na primeira versão ([RN17](regras-de-negocio.md#rn17)) | — |
-| `pseudonymKeyVersion` | texto | Sim se houver apelido | Saber com qual versão da chave o apelido foi feito | — |
+| `bodySkipReason` | `corpo_grande_demais` ou vazio | Não | Acima do teto absoluto da biblioteca, o evento chega sem corpo e recebe `body_too_large` ([RN27](regras-de-negocio.md#rn27)) | — |
+| `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente (HMAC-SHA256 do documento). Não usado nem gravado na primeira versão ([RN17](regras-de-negocio.md#rn17)) | — |
+| `hmacKeyVersion` | texto | Sim se houver `documentHash` | Saber com qual versão da chave o pseudônimo foi feito | — |
 
 **O que o Validador MQD não recebe:** o documento do cliente em claro, a chave HMAC, o token e a URL real com identificadores. Se um dado pessoal vier dentro do corpo, a máscara trata ([RN40](regras-de-negocio.md#rn40)).
 
@@ -72,7 +72,8 @@ Um por consulta paginada que chegou ao fim, sem `links.next`. Sai depois da `res
 | Campo | Tipo | Obrigatório | Uso no Validador MQD |
 |---|---|---|---|
 | `correlationId` | texto | Sim | O mesmo das páginas |
-| `role`, `serverOrgId`, `endpoint`, `apiVersion`, `family` | como acima | Sim | Agregação |
+| `role` | `CLIENT` | Sim | Só a coleta ativa pagina por conta própria |
+| `serverOrgId`, `endpoint`, `apiVersion`, `family` | como acima | Sim | Agregação |
 | `firstFapiInteractionId` | UUID | Sim | Onde os erros entre páginas são gravados ([RN37](regras-de-negocio.md#rn37)) |
 | `pages[]` | lista com `page`, `fapiInteractionId`, `records`, `totalRecordsDeclared`, `totalPagesDeclared` e `recordIds[]` | Sim | [RN35](regras-de-negocio.md#rn35), [RN36](regras-de-negocio.md#rn36) |
 
@@ -86,11 +87,17 @@ A paginação encerrada antes do fim não gera este evento.
 5. Uma mudança de campo sobe `schemaVersion`. O ingestor aceita a versão MAJOR atual e a anterior.
 6. A biblioteca não descarta silenciosamente: todo descarte vira métrica.
 
-## <a id="diferencas-coletor"></a>Diferenças com o contrato de saída do Coletor (0.1.0)
-| Ponto | Contrato do Coletor 0.1.0 | Validador MQD | Situação |
-|---|---|---|---|
-| Destino | API de ingestão única da plataforma | Ingestor próprio do Validador MQD | O Coletor precisa atualizar o contrato |
-| Quem produz | O Coletor, com o gateway enviando o lado `SERVER` | A biblioteca de captura, nos dois lados | O Coletor precisa atualizar o contrato |
-| Filtro | O Coletor envia todo 2XX conhecido, e o MQD filtra | A biblioteca envia só `GET` 2XX com corpo | O Coletor precisa atualizar o contrato |
-| Corpo sem máscara no log | Depende do jurídico | Proposta de 7 dias com acesso restrito ([PA04](perguntas.md#pa04)) | Pendente do jurídico |
-| Nomes, `role` e `eventId` UUID | Nomes oficiais | Iguais | ✅ Alinhado |
+## <a id="diferencas-coletor"></a>Diferenças com o Coletor
+Conferido contra o contrato de envio do Coletor 0.4.0 em 23/11/2026. A lista anterior foi feita contra o contrato de saída 0.1.0.
+
+| Ponto | Situação |
+|---|---|
+| Destino: ingestor próprio do Validador MQD, `POST /ingestao/v1/{eventType}` | ✅ Fechado |
+| Quem produz: a biblioteca de captura, nos dois papéis | ✅ Fechado |
+| Filtro na biblioteca: só `GET` 2XX com corpo | ✅ Fechado |
+| Nomes iguais aos do Validador PCM: `documentHash`, `hmacKeyVersion` e `receivedFapiInteractionId`. Sai `fapiInteractionIdGenerated`: no `SERVER`, `receivedFapiInteractionId` vazio quer dizer que a instituição gerou o valor | ✅ Fechado |
+| `role`, `eventId` UUID v5 e envelope comum | ✅ Fechado |
+| Corpo: a biblioteca envia sempre `body`; o `bodyRef` nasce dentro do ingestor; acima do teto, `bodySkipReason` | ✅ Fechado |
+| `paginacao.concluida` só com `role` `CLIENT` (coleta ativa) | ✅ Fechado |
+| Campos só de `chamada.capturada` (`processTimespan`, `timeToFirstByte`, `outcome`, `statusOrigin`, `path`, `additionalInfo`, `errorCodes`): o Validador MQD não consome esse evento | ✅ Fora do escopo |
+| Corpo sem máscara no log: proposta de 7 dias com acesso restrito | ⏳ Pendente do jurídico ([PA04](perguntas.md#pa04)) |

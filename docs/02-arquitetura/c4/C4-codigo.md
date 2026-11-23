@@ -34,7 +34,7 @@ classDiagram
     +string family
     +string frequencyClass
     +string fapiInteractionId
-    +string fapiInteractionIdResponse
+    +string receivedFapiInteractionId
     +string correlationId
     +string query
     +DateTime timestamp

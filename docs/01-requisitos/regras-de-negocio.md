@@ -32,7 +32,7 @@ Relacionados: [casos de uso](casos-de-uso/README.md) · [requisitos](requisitos.
 | <a id="rn14"></a>RN14 | Todo evento tem **`role`**, com os valores do reporte oficial do PCM: `SERVER` (a instituição como transmissora) ou `CLIENT` (a instituição como receptora). A **instituição contraparte** (`organisationId`) é o `clientOrgId` no `SERVER` (a receptora que chamou) e o `serverOrgId` no `CLIENT` (a transmissora que respondeu). | Oficial [F17](../00-visao-geral/referencias.md#f17) (nomes) + Produto ([PR10](../00-visao-geral/premissas.md#pr10)) |
 | <a id="rn15"></a>RN15 | Todo evento tem **`source`** (`trafego`, `coleta` ou `carga`) e **`environment`**. Só entra na prévia do IQD o `role` `SERVER` com `source` `trafego` no ambiente de produção. As outras combinações aparecem em separado. | Produto |
 | <a id="rn16"></a>RN16 | Endpoint sem schema na régua vira `not_validated` com o motivo `no_schema` e entra na lista de **endpoints não suportados**, com versão e contagem, como no relatório oficial (`UnsupportedEndpoints`). | Oficial [F06](../00-visao-geral/referencias.md#f06) |
-| <a id="rn17"></a>RN17 | **Documento do cliente.** O Validador MQD nunca recebe CPF ou CNPJ em claro fora do corpo. Quando precisa identificar o cliente, recebe o apelido pronto (`customerPseudonym`, HMAC-SHA256) e a versão da chave. A chave HMAC é única na plataforma, fica no cofre de segredos, com versão e rotação, e só a biblioteca de captura a usa. No ambiente local, a chave é falsa e fixa. | Produto ([PR05](../00-visao-geral/premissas.md#pr05)) |
+| <a id="rn17"></a>RN17 | **Documento do cliente.** O Validador MQD nunca recebe CPF ou CNPJ em claro fora do corpo. Quando precisa identificar o cliente, recebe o pseudônimo pronto (`documentHash`, HMAC-SHA256) e a versão da chave (`hmacKeyVersion`). A chave HMAC é única na plataforma, fica no cofre de segredos, com versão e rotação, e só a biblioteca de captura a usa. No ambiente local, a chave é falsa e fixa. | Produto ([PR05](../00-visao-geral/premissas.md#pr05)) |
 
 ## Validação de schema (paridade com o MQD)
 | ID | Regra | Origem |
@@ -51,7 +51,7 @@ Relacionados: [casos de uso](casos-de-uso/README.md) · [requisitos](requisitos.
 ## Regras além do MQD
 | ID | Regra | Origem |
 |---|---|---|
-| <a id="rn30"></a>RN30 | **Cabeçalho.** Um `x-fapi-interaction-id` ausente na resposta, ou diferente do enviado na requisição, vira erro da origem `header`. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
+| <a id="rn30"></a>RN30 | **Cabeçalho.** Um `x-fapi-interaction-id` ausente na resposta, ou diferente do enviado na requisição, vira erro da origem `header`. No `CLIENT`, compara `receivedFapiInteractionId` com `fapiInteractionId`. No `SERVER`, `receivedFapiInteractionId` vazio quer dizer que a instituição gerou o valor e não é erro. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
 | <a id="rn31"></a>RN31 | **Janela de datas.** Um registro de `data[]` com data fora da janela pedida na query vira erro da origem `business`. Os pares de filtro são `fromBookingDate`/`toBookingDate`, `fromTransactionDate`/`toTransactionDate` e `fromDueDate`/`toDueDate`. Data-hora em UTC é comparada no dia de Brasília. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
 | <a id="rn32"></a>RN32 | Erros `header` e `business` **nunca** entram no IC da prévia ([RN50](#rn50)). Eles entram só na conformidade ampliada ([RN52](#rn52)). | Produto ([PR03](../00-visao-geral/premissas.md#pr03)) |
 
