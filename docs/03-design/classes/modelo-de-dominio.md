@@ -23,11 +23,11 @@ classDiagram
   }
   class Resposta {
     traceId
-    papel
-    origem
+    role
+    source
     contraparte
     endpoint
-    momento
+    timestamp
     resultado
     motivoNaoValidado
     registros
@@ -46,11 +46,12 @@ classDiagram
     hora
   }
   class Paginacao {
-    traceIdPrimeiraPagina
+    correlationId
+    firstFapiInteractionId
     paginas
   }
   class ErroDeQualidade {
-    papel
+    role
     contraparte
     endpoint
     origemDaRegra

@@ -2,7 +2,7 @@
 
 Relacionados: [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [ADR-004](../05-adr/ADR-004-clickhouse-e-estado.md) · [ADR-003](../05-adr/ADR-003-ingestao.md)
 
-Proposta. O banco analítico parte do esquema da POC, com o que faltava para o IQD: papel, tipo de erro oficial, régua, escopo oficial e substituição por reprocessamento ([confronto](../01-requisitos/confronto-com-a-poc.md#ingestão-e-armazenamento)). Os produtos dependem de [PA05](../01-requisitos/perguntas.md#pa05).
+Proposta. O banco analítico parte do esquema da POC, com o que faltava para o IQD: `role`, tipo de erro oficial, régua, escopo oficial e substituição por reprocessamento ([confronto](../01-requisitos/confronto-com-a-poc.md#ingestão-e-armazenamento)). Os produtos dependem de [PA05](../01-requisitos/perguntas.md#pa05).
 
 ## MER
 
@@ -40,9 +40,9 @@ erDiagram
   VALIDACAO {
     string trace_id PK
     datetime validado_em
-    datetime momento
-    string papel
-    string origem
+    datetime timestamp
+    string role
+    string source
     string contraparte
     string familia
     string endpoint
@@ -129,14 +129,15 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 ## ClickHouse (banco `mqd`)
 | Tabela | Grão | Ordenação | Retenção ([RN44](../01-requisitos/regras-de-negocio.md#rn44)) |
 |---|---|---|---|
-| `validacoes` | Uma linha por resposta avaliada | `(papel, contraparte, endpoint, validado_em)` | 90 dias |
-| `erros_validacao` | Resposta × campo × tipo de erro, com `ocorrencias` | `(papel, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 90 dias |
-| `xfapi_por_erro` | Até 50 `x-fapi-interaction-id` por erro e hora ([RN29](../01-requisitos/regras-de-negocio.md#rn29)) | `(papel, contraparte, endpoint, campo, tipo_oficial, hora)` | 90 dias |
-| `amostras` | Payload mascarado, dentro da cota ([RN43](../01-requisitos/regras-de-negocio.md#rn43)) | `(papel, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 7 dias |
+| `validacoes` | Uma linha por resposta avaliada | `(role, contraparte, endpoint, validado_em)` | 90 dias |
+| `erros_validacao` | Resposta × campo × tipo de erro, com `ocorrencias` | `(role, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 90 dias |
+| `xfapi_por_erro` | Até 50 `x-fapi-interaction-id` por erro e hora ([RN29](../01-requisitos/regras-de-negocio.md#rn29)) | `(role, contraparte, endpoint, campo, tipo_oficial, hora)` | 90 dias |
+| `amostras` | Payload mascarado, dentro da cota ([RN43](../01-requisitos/regras-de-negocio.md#rn43)) | `(role, contraparte, endpoint, campo, tipo_oficial, validado_em)` | 7 dias |
 | `schemas` | Régua: endpoint × versão × hash, `ReplacingMergeTree` | `(endpoint, versao_api, schema_hash)` | Sem expiração |
-| `endpoints_nao_suportados` (MV) | Hora × endpoint × versão: contagem de `no_schema` ([RN16](../01-requisitos/regras-de-negocio.md#rn16)) | — | 400 dias |
-| `qualidade_1h` (MV) | Hora × papel × origem × contraparte × família × endpoint × versão × `schema_hash`: recebidas, validadas, inválidas por schema, inválidas por qualquer origem, não validadas, registros, p95 do custo | — | 400 dias |
-| `erros_1h` (MV) | Hora × papel × origem × contraparte × endpoint × origem da regra × campo × tipo: respostas, ocorrências, última vez, exemplo | — | 400 dias |
+| `endpoints_nao_suportados` (MV) | Hora × endpoint × versão: contagem de `no_schema` ([RN16](../01-requisitos/regras-de-negocio.md#rn16)) | — | 13 meses |
+| `qualidade_1h` (MV) | Hora × `role` × `source` × contraparte × família × endpoint × versão × `schema_hash`: recebidas, validadas, inválidas por schema, inválidas por qualquer origem, não validadas, registros, p95 do custo | — | 13 meses |
+| `erros_1h` (MV) | Hora × `role` × `source` × contraparte × endpoint × origem da regra × campo × tipo: respostas, ocorrências, última vez, exemplo | — | 13 meses |
+| `log_ingestao` | Um registro por evento recebido pelo ingestor: lote, produtor, `eventId`, aceito ou recusado e motivo. Só metadados, sem corpo | `(recebido_em, producer)` | 30 dias |
 | `ciclo_erro` (MV) | Primeira e última vez, e `trace_id` da primeira ocorrência, por erro | — | Sem expiração |
 
 **Diferença em relação à POC:** a POC tinha um único `invalid` em `quality_1h`. Aqui são duas contagens, `invalidas_schema` (para o IC) e `invalidas_total` (para a conformidade ampliada), porque uma resposta pode ter erro de cabeçalho sem ter erro de schema ([RN32](../01-requisitos/regras-de-negocio.md#rn32)).
@@ -145,7 +146,7 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 
 **Migrações:** versionadas, nunca um script que só cria quando não existe. Esse foi o problema da POC.
 
-## Banco de estado
+## Banco de estado (MongoDB, proposta)
 | Coleção | Conteúdo | Observação |
 |---|---|---|
 | `reguas` | Régua: commit, avisos, ativa, ativação | Uma ativa por vez; a troca é atômica |
@@ -163,9 +164,9 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 | Chave | Conteúdo | Expira |
 |---|---|---|
 | `evento:{eventId}` | Visto | Retenção do log + 1 dia |
-| `amostra:{papel}:{contraparte}:{endpoint}:{campo}:{tipo}:{hora}` | Amostras reservadas na hora | 2 horas |
+| `amostra:{role}:{contraparte}:{endpoint}:{campo}:{tipo}:{hora}` | Amostras reservadas na hora | 2 horas |
 
 ## O que não é gravado
-- O corpo sem máscara: só existe no log de ingestão, com retenção curta ([PR05](../00-visao-geral/premissas.md#pr05)).
-- O documento do cliente, inteiro ou em hash.
+- O corpo sem máscara: só existe no Kafka, por 7 dias e com acesso restrito ([PR05](../00-visao-geral/premissas.md#pr05), [RN44](../01-requisitos/regras-de-negocio.md#rn44)).
+- O documento do cliente. Ele nunca chega em claro fora do corpo, e o apelido (`customerPseudonym`) que vem no evento não é gravado na primeira versão ([RN17](../01-requisitos/regras-de-negocio.md#rn17)).
 - A resposta válida: grava só o resultado, sem payload.

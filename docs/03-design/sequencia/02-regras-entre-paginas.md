@@ -2,9 +2,9 @@
 
 ```mermaid
 sequenceDiagram
-  participant C as Coletor
-  participant L as Log (via ingestão)
-  participant V as Validador
+  participant C as Biblioteca de captura
+  participant L as Kafka (via ingestor)
+  participant V as Worker de validação
   participant CH as ClickHouse
 
   loop Cada página

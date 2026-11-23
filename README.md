@@ -1,21 +1,22 @@
-# Motor de Qualidade de Dados (MQD)
+# Validador MQD
 
-Módulo da plataforma de consumo de Open Finance que valida, com a mesma régua do MQD oficial do Open Finance Brasil, as respostas que o Coletor captura, nos papéis de transmissora e de receptora. O objetivo é antecipar o Índice de Qualidade dos Dados (IQD): o resultado oficial sai semanas depois do tráfego, e aqui a não conformidade aparece em minutos, com a evidência para corrigir.
+Módulo da plataforma de consumo de Open Finance que valida, com a mesma régua do MQD oficial (Motor de Qualidade de Dados do Open Finance Brasil), as respostas que a biblioteca de captura do Coletor mede, nos papéis `SERVER` (transmissora) e `CLIENT` (receptora). O objetivo é antecipar o Índice de Qualidade dos Dados (IQD): o resultado oficial sai semanas depois do tráfego, e aqui a não conformidade aparece em minutos, com a evidência para corrigir.
 
-O MQD interno **não substitui** o cliente oficial do MQD nem reporta ao servidor central.
+O Validador MQD **não substitui** o cliente oficial do MQD, não reporta ao servidor central e não encaminha nada ao cliente oficial: ele só valida e avisa.
 
 ## Situação
 
-Fase de documentação. Ainda não há código. Toda a documentação está em **rascunho**, aguardando revisão e as respostas das [perguntas em aberto](docs/01-requisitos/perguntas.md).
+Fase de documentação. Ainda não há código. Toda a documentação está em **rascunho**, aguardando revisão. As [perguntas](docs/01-requisitos/perguntas.md) foram respondidas, menos quatro, que estão pendentes com o responsável. Aprovação: o staff de engenharia aprova o técnico e as ADRs; conformidade e jurídico aprovam o regulatório e a LGPD.
 
 ## Módulos da plataforma
 
 | Módulo | Papel |
 |---|---|
 | Simulador | Faz o papel das outras instituições em homologação e injeta defeitos |
-| Coletor | Captura o tráfego e entrega os eventos ao MQD e ao PCM |
-| **MQD** | Qualidade do conteúdo das respostas (este repositório) |
-| PCM | Métricas de desempenho e disponibilidade |
+| Coletor | A biblioteca de captura mede o tráfego e envia ao ingestor de cada validador: corpo e metadados ao Validador MQD, só metadados ao Validador PCM |
+| **Validador MQD** | Qualidade do conteúdo das respostas (este repositório) |
+| Validador PCM | Métricas de desempenho e disponibilidade |
+| Back-office | Login único, com os menus MQD, PCM e Coletor |
 
 ## Documentação
 

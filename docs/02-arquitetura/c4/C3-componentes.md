@@ -2,7 +2,33 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C2 — Contêineres](C2-conteineres.md) · [C4 — Código](C4-codigo.md)
 
-## Validador
+## Ingestor
+
+Recebe os lotes da biblioteca de captura e grava no Kafka ([ADR-003](../../05-adr/ADR-003-ingestao.md)). Não valida o conteúdo do corpo.
+
+```mermaid
+flowchart LR
+  lib["Biblioteca de captura"]
+  subgraph ing["Ingestor"]
+    i1["Autenticação<br/><small>mTLS ou token de serviço</small>"]
+    i2["Limites<br/><small>5.000 eventos ou 5 MB · taxa por produtor</small>"]
+    i3["Validador de envelope<br/><small>campos, tipos, GET 2XX, versão do contrato</small>"]
+    i4["Publicador<br/><small>202 só depois de gravar</small>"]
+    i1-->i2-->i3-->i4
+  end
+  lib -->|"POST /ingestao/v1/{eventType}"| i1
+  i4 --> log[("Kafka")]
+  i3 -.->|"aceitos e recusados"| ch[("ClickHouse<br/>log de ingestão")]
+```
+
+| Componente | Responsabilidade | Regras |
+|---|---|---|
+| Autenticação | Identifica o produtor; sem credencial, 401 | [RN11](../../01-requisitos/regras-de-negocio.md#rn11) |
+| Limites | Tamanho do lote e taxa por produtor; 413 e 429 com `Retry-After` | [RN11](../../01-requisitos/regras-de-negocio.md#rn11) |
+| Validador de envelope | Campos obrigatórios e tipos do [contrato](../../01-requisitos/contrato-de-entrada.md), `GET` 2XX e versão MAJOR aceita. Recusa por posição, sem derrubar o lote | [RN11](../../01-requisitos/regras-de-negocio.md#rn11), [RN12](../../01-requisitos/regras-de-negocio.md#rn12), [RN17](../../01-requisitos/regras-de-negocio.md#rn17) |
+| Publicador | Grava no Kafka, com partição por `serverOrgId` e `endpoint`, e só então responde 202. Com o Kafka fora do ar, 503 | [RNF04](../../01-requisitos/requisitos.md#rnf04) |
+
+## Worker de validação
 
 Mostra o caminho de um evento, do log até o ClickHouse.
 
@@ -68,7 +94,7 @@ flowchart LR
   gat["Gatilhos de alerta"]
   not["Notificador"]
   saude["Saúde do cliente oficial"]
-  canal["Canal de alertas"]
+  canal["Painel, chat do time e<br/>ferramenta de incidentes"]
 
   ch --> ciclo --> est
   ch --> ind --> gat
@@ -81,11 +107,13 @@ flowchart LR
 |---|---|---|
 | Ciclo de vida dos erros | Novo, ativo, resolvido (com tráfego) e reaberto | [RN60](../../01-requisitos/regras-de-negocio.md#rn60) a [RN62](../../01-requisitos/regras-de-negocio.md#rn62) |
 | Indicadores e prévia | IC, cobertura, conformidade ampliada, IQF e IQD | [RN50](../../01-requisitos/regras-de-negocio.md#rn50) a [RN57](../../01-requisitos/regras-de-negocio.md#rn57) |
-| Saúde do cliente oficial | Dias com relatório e disponibilidade, para estimar o FC | [RN73](../../01-requisitos/regras-de-negocio.md#rn73) |
-| Gatilhos de alerta | A1 a A5, deduplicação e encerramento automático | [RN65](../../01-requisitos/regras-de-negocio.md#rn65) a [RN68](../../01-requisitos/regras-de-negocio.md#rn68) |
-| Notificador | Envia ao canal configurado ([PA08](../../01-requisitos/perguntas.md#pa08)) | — |
+| Saúde do cliente oficial | Lê as métricas do cliente oficial (Prometheus), quando disponíveis: dias com relatório e disponibilidade, para estimar o FC. Sem métricas, o FC fica "não informado" | [RN73](../../01-requisitos/regras-de-negocio.md#rn73) |
+| Gatilhos de alerta | A2 e A5 a cada 5 minutos; A1, A3 e A4 a cada hora. Deduplicação e encerramento automático | [RN65](../../01-requisitos/regras-de-negocio.md#rn65) a [RN68](../../01-requisitos/regras-de-negocio.md#rn68) |
+| Notificador | Envia pelo nível: informativo só no painel; amarelo também no chat do time; vermelho também na ferramenta de incidentes, com cópia para conformidade quando há impacto regulatório | [RN69](../../01-requisitos/regras-de-negocio.md#rn69) |
 
-## API do MQD
+## API do Validador MQD
+
+Atende ao menu MQD do back-office comum da plataforma ([PA09](../../01-requisitos/perguntas.md#pa09)).
 
 | Módulo | Responsabilidade | Regras |
 |---|---|---|

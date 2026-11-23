@@ -12,7 +12,7 @@
 | Contrato com o Coletor | Schema do envelope, versionado, testado dos dois lados | O Coletor só publica o que o MQD lê ([contrato de entrada](../01-requisitos/contrato-de-entrada.md)) |
 | Integração | Testcontainers (broker, ClickHouse, Redis, banco de estado) | Offset confirmado só depois de gravar, deduplicação, cota de amostras com duas instâncias, visões materializadas, migrações |
 | Aceitação | Reqnroll com os `.feature` ([ADR-007](../05-adr/ADR-007-gherkin-reqnroll.md)) | Regras em linguagem de negócio |
-| Ponta a ponta | Docker Compose: simulador com defeitos ligados → Coletor → MQD | O defeito injetado pelo simulador aparece no campo e no tipo certos, e a resposta sem defeito fica `valid` |
+| Ponta a ponta | docker compose: Simulador com defeitos ligados → biblioteca de captura → ingestor → Validador MQD | O defeito injetado pelo simulador aparece no campo e no tipo certos, e a resposta sem defeito fica `valid` |
 | Privacidade | Varredura de todas as saídas | O documento de exemplo nunca aparece ([RNF08](../01-requisitos/requisitos.md#rnf08)) |
 | Reprocessamento | Integração com log real | Reler um dia com outra régua: resultados novos, antigos marcados, nenhum alerta |
 | Carga | k6 na ingestão e corpus grande no Validador | [RNF01](../01-requisitos/requisitos.md#rnf01), [RNF02](../01-requisitos/requisitos.md#rnf02), [RNF13](../01-requisitos/requisitos.md#rnf13) |

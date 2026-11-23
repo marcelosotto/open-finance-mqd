@@ -9,7 +9,7 @@ Relacionados: [regras de negócio](../regras-de-negocio.md) · [requisitos](../r
 | **Engenheiro** | Corrige as APIs da instituição e recebe os alertas técnicos (Renato). |
 | **Conformidade** | Responde pelo IQD, registra o retorno oficial e concilia (Sílvia). |
 | **Operador** | Mantém régua, configuração e reprocessamento (Tiago). |
-| **Coletor** | Sistema que entrega as respostas e os resumos de paginação. |
+| **Biblioteca de captura** | Parte do Coletor que roda nos sistemas que chamam (`CLIENT`) e nas APIs que respondem (`SERVER`) e entrega as respostas e os resumos de paginação ao ingestor do Validador MQD. |
 | **Sistema** | Processos automáticos do MQD: validação, agregação e alertas. |
 
 ## Diagrama
@@ -20,11 +20,11 @@ flowchart LR
   E([Engenheiro])
   C([Conformidade])
   O([Operador])
-  COL([Coletor])
+  COL([Biblioteca de captura])
   S([Sistema])
 
   subgraph Entrada["Entrada e régua"]
-    UC01[UC01 Receber eventos do Coletor]
+    UC01[UC01 Receber eventos da biblioteca de captura]
     UC02[UC02 Gerar e ativar a régua]
   end
   subgraph Validacao["Validação"]
@@ -71,23 +71,23 @@ Todos começam como **Rascunho**.
 
 ## Entrada e régua
 
-### <a id="uc01"></a>UC01 — Receber eventos do Coletor
+### <a id="uc01"></a>UC01 — Receber eventos da biblioteca de captura
 - **Status:** Rascunho
-- **Ator:** Coletor
-- **Objetivo:** entregar ao MQD, sem atrasar a chamada, as respostas 2xx e os resumos de paginação.
+- **Ator:** Biblioteca de captura
+- **Objetivo:** entregar ao Validador MQD, sem atrasar a chamada, as respostas `GET` 2XX com corpo e os resumos de paginação.
 - **Fluxo principal:**
-  1. O Coletor envia um lote de eventos ao endpoint de ingestão.
-  2. A ingestão autentica e confere o envelope de cada evento.
-  3. Grava no log durável e responde 202, com os eventos aceitos e os recusados.
-  4. O validador lê o log em lote.
+  1. A biblioteca envia, em segundo plano, um lote de eventos ao ingestor do Validador MQD (HTTP, JSON gzip).
+  2. O ingestor autentica e confere o envelope de cada evento.
+  3. Grava no Kafka e responde 202, com os eventos aceitos e os recusados.
+  4. O worker de validação lê o log em lote.
 - **Fluxo alternativo — evento repetido:** o `eventId` já foi processado, e o evento é descartado e contado ([RN13](../regras-de-negocio.md#rn13)).
-- **Fluxo alternativo — sobrecarga:** a ingestão responde 429 ou 503 com `Retry-After`, e o Coletor tenta de novo.
+- **Fluxo alternativo — sobrecarga:** o ingestor responde 429 ou 503 com `Retry-After`, e a biblioteca tenta de novo.
 - **Exceções:**
   - envelope sem campo obrigatório: o evento é recusado com o motivo ([RN11](../regras-de-negocio.md#rn11));
   - produtor sem credencial: 401;
   - corpo fora do schema Open Finance: **nunca** é recusado.
 - **Pós-condição:** o evento fica no log até a retenção, pronto para releitura.
-- **Regras:** [RN10](../regras-de-negocio.md#rn10) a [RN16](../regras-de-negocio.md#rn16).
+- **Regras:** [RN10](../regras-de-negocio.md#rn10) a [RN17](../regras-de-negocio.md#rn17).
 - **Observação:** o contrato está **pendente de alinhamento com o Coletor** ([contrato de entrada](../contrato-de-entrada.md)).
 
 ### <a id="uc02"></a>UC02 — Gerar e ativar a régua
@@ -166,19 +166,19 @@ Todos começam como **Rascunho**.
 - **Ator:** Engenheiro
 - **Objetivo:** corrigir a não conformidade antes do retorno oficial.
 - **Fluxo principal:**
-  1. Recebe o alerta com a evidência.
+  1. Recebe o alerta com a evidência, no canal do nível: painel (informativo), chat do time (amarelo) ou ferramenta de incidentes (vermelho).
   2. Reconhece.
   3. Abre a investigação.
   4. Corrige a API.
   5. O alerta é encerrado sozinho depois de 2 janelas normais.
-- **Regras:** [RN65](../regras-de-negocio.md#rn65) a [RN68](../regras-de-negocio.md#rn68).
-- **Exemplo:** às 14h, um deploy faz `transactionDateTime` sair sem milissegundos. Às 15h, Renato recebe o alerta A2 com cinco `x-fapi-interaction-id` e corrige no mesmo dia.
+- **Regras:** [RN65](../regras-de-negocio.md#rn65) a [RN69](../regras-de-negocio.md#rn69).
+- **Exemplo:** às 14h, um deploy faz `transactionDateTime` sair sem milissegundos. Às 14h05, Renato recebe no chat do time o alerta A2, amarelo, com cinco `x-fapi-interaction-id`, e corrige no mesmo dia.
 
-### <a id="uc14"></a>UC14 — Acompanhar a saúde do MQD e do cliente oficial
+### <a id="uc14"></a>UC14 — Acompanhar a saúde do Validador MQD e do cliente oficial
 - **Status:** Rascunho
 - **Ator:** Operador
 - **Objetivo:** garantir que a prévia é confiável e que o FC não cai.
-- **Fluxo principal:** vê o atraso da ingestão, o lag do log, os eventos descartados, a cobertura, a régua ativa e os dias com relatório do cliente oficial no mês.
+- **Fluxo principal:** vê o atraso da ingestão, o lag do log, os eventos descartados, a cobertura, a régua ativa e os dias com relatório do cliente oficial no mês, lidos das métricas dele (Prometheus) quando disponíveis.
 - **Regras:** [RN56](../regras-de-negocio.md#rn56), [RN65](../regras-de-negocio.md#rn65) (A5), [RN73](../regras-de-negocio.md#rn73).
 
 ## Investigação

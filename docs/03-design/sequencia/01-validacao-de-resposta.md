@@ -2,10 +2,10 @@
 
 ```mermaid
 sequenceDiagram
-  participant C as Coletor
-  participant I as API de ingestão
-  participant L as Log
-  participant V as Validador
+  participant C as Biblioteca de captura
+  participant I as Ingestor do Validador MQD
+  participant L as Kafka
+  participant V as Worker de validação
   participant R as Redis
   participant CH as ClickHouse
 
@@ -50,4 +50,4 @@ sequenceDiagram
   end
 ```
 
-O Coletor recebe 202 antes de qualquer validação ([RN11](../../01-requisitos/regras-de-negocio.md#rn11)). Se o Validador cair entre a gravação e a confirmação, o lote é relido, e a idempotência evita duplicar ([RNF04](../../01-requisitos/requisitos.md#rnf04)).
+A biblioteca recebe 202 antes de qualquer validação ([RN11](../../01-requisitos/regras-de-negocio.md#rn11)). Se o worker de validação cair entre a gravação e a confirmação, o lote é relido, e a idempotência evita duplicar ([RNF04](../../01-requisitos/requisitos.md#rnf04)).

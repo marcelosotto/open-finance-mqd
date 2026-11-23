@@ -25,7 +25,7 @@ Troca a versão da régua, ajusta limiares e amostragem e reprocessa um período
 | **Coletor** | Produtor. Captura o tráfego Open Finance da instituição, nos dois papéis, e entrega ao MQD as respostas e o resumo das paginações ([contrato de entrada](../01-requisitos/contrato-de-entrada.md)). |
 | **PCM** | Módulo irmão. Calcula as métricas de desempenho e disponibilidade a partir do mesmo tráfego. Não valida conteúdo. |
 | **Simulador** | Em homologação, faz o papel das outras instituições e injeta defeitos de dados de propósito. É a fonte de dado ruim para os testes de ponta a ponta. |
-| **Cliente oficial do MQD** | Componente oficial do Open Finance Brasil que a instituição roda e que reporta ao servidor central ([referências](referencias.md)). O MQD interno não o substitui ([PR01](premissas.md#pr01)). |
+| **Cliente oficial do MQD** | Componente oficial do Open Finance Brasil que a instituição roda e que reporta ao servidor central ([referências](referencias.md)). O Validador MQD não o substitui ([PR01](premissas.md#pr01)). |
 
 ## Instituições usadas nos exemplos
 

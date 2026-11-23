@@ -60,7 +60,7 @@ Funcionalidade: Validar o corpo com a régua do MQD oficial
 
   # RN28
   Cenário: A amostragem é repetível
-    Dado a amostragem de 50% no papel receptora
+    Dado a amostragem de 50% no papel "CLIENT"
     Quando a mesma resposta é avaliada duas vezes
     Então a decisão de validar deve ser a mesma nas duas
 

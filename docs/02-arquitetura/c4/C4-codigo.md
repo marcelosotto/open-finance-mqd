@@ -2,7 +2,7 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C2 — Contêineres](C2-conteineres.md) · [C3 — Componentes](C3-componentes.md)
 
-O desenho alvo das classes do Validador e do Avaliador, que é onde estão as regras. Ainda não há código: os nomes são a proposta para as specs. As classes do domínio não dependem de broker, banco nem relógio do sistema. Tudo isso entra por interfaces ([ADR-001](../../05-adr/ADR-001-backend-dotnet-10.md)).
+O desenho alvo das classes do worker de validação e do Avaliador, que é onde estão as regras. Ainda não há código: os nomes são a proposta para as specs. As classes do domínio não dependem de broker, banco nem relógio do sistema. Tudo isso entra por interfaces ([ADR-001](../../05-adr/ADR-001-backend-dotnet-10.md)).
 
 ## Projetos
 
@@ -11,6 +11,7 @@ O desenho alvo das classes do Validador e do Avaliador, que é onde estão as re
 | `Mqd.Dominio` | Entidades, objetos de valor, regras e cálculo dos indicadores | — |
 | `Mqd.Regua` | Leitura das specs, conversão para JSON Schema, hash e equivalência de tipos de erro | `Mqd.Dominio`, leitor OpenAPI, biblioteca de JSON Schema |
 | `Mqd.Validacao` | Pipeline do evento: amostragem, validação, regras, normalização, máscara | `Mqd.Dominio`, `Mqd.Regua` |
+| `Mqd.Ingestor` | Endpoint `POST /ingestao/v1/{eventType}`: autenticação, envelope, limites e gravação no Kafka | `Mqd.Dominio` (contrato), cliente do broker, ClickHouse (log de ingestão) |
 | `Mqd.Ingestao` | Consumidor do log, deduplicação e gravação em lote | `Mqd.Validacao`, cliente do broker, ClickHouse, Redis |
 | `Mqd.Avaliacao` | Ciclo de vida, prévia do IQD e alertas | `Mqd.Dominio`, ClickHouse, banco de estado |
 | `Mqd.Api` | API de leitura, configuração, retorno oficial e reprocessamento | todos |
@@ -22,19 +23,24 @@ classDiagram
   direction LR
 
   class EventoResposta {
-    +EventId eventId
-    +Papel papel
-    +OrigemTrafego origem
-    +string contraparteOrgId
+    +Guid eventId
+    +Role role
+    +Source source
+    +string environment
+    +string clientOrgId
+    +string serverOrgId
     +EndpointTemplate endpoint
-    +string versaoApi
-    +string familia
-    +string classeFrequencia
-    +string xFapiEnviado
-    +string xFapiRecebido
+    +string apiVersion
+    +string family
+    +string frequencyClass
+    +string fapiInteractionId
+    +string fapiInteractionIdResponse
+    +string correlationId
     +string query
-    +DateTime momento
-    +ReadOnlyMemory~byte~ corpo
+    +DateTime timestamp
+    +int page
+    +ReadOnlyMemory~byte~ body
+    +string Contraparte()
   }
 
   class IReguaAtiva {
@@ -151,15 +157,17 @@ classDiagram
 ```mermaid
 classDiagram
   class EventoPaginacao {
-    +EventId eventId
-    +string traceIdPrimeiraPagina
-    +IReadOnlyList~ResumoDePagina~ paginas
+    +Guid eventId
+    +string correlationId
+    +string firstFapiInteractionId
+    +IReadOnlyList~ResumoDePagina~ pages
   }
   class ResumoDePagina {
-    +string traceId
-    +int registros
-    +long? totalRecordsDeclarado
-    +IReadOnlyList~string~ transactionIds
+    +int page
+    +string fapiInteractionId
+    +int records
+    +long? totalRecordsDeclared
+    +IReadOnlyList~string~ recordIds
   }
   class IRegraEntrePaginas {
     <<interface>>
@@ -190,7 +198,7 @@ classDiagram
   }
   class IDeduplicador {
     <<interface>>
-    +bool JaVisto(EventId)
+    +bool JaVisto(Guid eventId)
   }
   class ICotaDeAmostras {
     <<interface>>

@@ -7,7 +7,7 @@ Funcionalidade: Prévia do IQD e conformidade
   Para corrigir a tempo
 
   # RN50
-  Cenário: IC conta só erros de schema no papel transmissora
+  Cenário: IC conta só erros de schema no papel SERVER
     Dado que a Instituição A, como transmissora, entregou 1000 respostas validadas de contas no mês
     E 30 delas têm erro de schema
     E outras 20 têm só erro de cabeçalho
@@ -43,10 +43,10 @@ Funcionalidade: Prévia do IQD e conformidade
     Então o semáforo deve mostrar "amostra insuficiente"
 
   # RN57
-  Cenário: Papel receptora não entra na prévia
+  Cenário: Papel CLIENT não entra na prévia
     Dado que o "Banco Beta" entregou à Instituição A 500 respostas com erro
     Então a prévia do IQD da Instituição A não deve mudar
-    E o IC do "Banco Beta" no papel receptora deve cair
+    E o IC do "Banco Beta" no papel "CLIENT" deve cair
 
   # RN61
   Cenário: Ficar sem tráfego não resolve o erro

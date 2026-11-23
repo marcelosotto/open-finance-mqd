@@ -10,7 +10,7 @@ Um campo fora do padrão que entra num deploy no dia 2 só aparece como não con
 O cliente oficial guarda só contagens e algumas amostras locais. Ele não mostra a evolução por hora, o campo que piorou depois de um deploy, nem a primeira evidência de um erro novo.
 
 ## Objetivo
-Validar internamente, **com a mesma régua do MQD oficial**, o tráfego que o Coletor captura, e mostrar a prévia do indicador oficial em minutos. Assim a instituição detecta e corrige a não conformidade **antes** do retorno oficial.
+Validar internamente, **com a mesma régua do MQD oficial**, o tráfego que a biblioteca de captura do Coletor mede em produção, e mostrar a prévia do indicador oficial em minutos. Assim a instituição detecta e corrige a não conformidade **antes** do retorno oficial.
 
 ## Stakeholders
 | Papel | Descrição |
@@ -19,7 +19,7 @@ Validar internamente, **com a mesma régua do MQD oficial**, o tráfego que o Co
 | Engenharia da plataforma Open Finance | Corrige as APIs da instituição e mantém o Coletor (Renato) |
 | Conformidade regulatória | Responde pelo IQD e pelos relatórios de desconformidade (Sílvia) |
 | Operação da plataforma | Mantém a régua, os limiares e o reprocessamento (Tiago) |
-| Coletor (sistema) | Produz as respostas e os resumos de paginação |
+| Coletor (sistema) | A biblioteca de captura produz as respostas e os resumos de paginação e envia ao ingestor do Validador MQD |
 | PCM (sistema) | Módulo irmão, de métricas de desempenho, que lê o mesmo tráfego |
 | Revisores | Negócio, conformidade e arquitetura, que aprovam as regras |
 
@@ -33,7 +33,7 @@ Validar internamente, **com a mesma régua do MQD oficial**, o tráfego que o Co
 - **Alertas** de não conformidade, com evidência pronta
 - **Conciliação** com o retorno oficial (tickets e IQD) e calibragem da régua
 - **Reprocessamento** de um período quando a régua muda
-- API de leitura para o painel da plataforma
+- API de leitura para o menu MQD do back-office comum da plataforma
 
 ## Fora de escopo (a definir)
 - **Reportar ao servidor central.** Quem reporta é o cliente oficial ([PR01](premissas.md#pr01)).

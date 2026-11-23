@@ -5,23 +5,26 @@ sequenceDiagram
   participant CH as ClickHouse
   participant AV as Avaliador
   participant E as Banco de estado
-  participant N as Canal de alertas
+  participant N as Chat do time e ferramenta de incidentes
   actor R as Engenheiro
 
-  loop A cada hora fechada
-    AV->>CH: Agregados da hora (IC, cobertura, erros novos)
+  loop A cada 5 minutos (A2, A5) e a cada hora fechada (A1, A3, A4)
+    AV->>CH: Agregados da janela (IC, cobertura, erros novos)
     AV->>AV: Cobertura e volume suficientes?
     alt Amostra insuficiente
       AV->>AV: Não avalia o IC (só o gatilho A5, se for o caso)
     else Suficiente
-      AV->>AV: Avalia A1 a A5
+      AV->>AV: Avalia os gatilhos da janela
       AV->>E: Alertas abertos com a mesma chave
       alt Já existe aberto
         AV->>E: Atualiza a evidência
       else Não existe
         AV->>CH: Até 5 interaction ids, valor mascarado, esperado
         AV->>E: Abre o alerta
-        AV->>N: Notifica com a evidência e o link
+        AV->>AV: Nível do gatilho (informativo, amarelo ou vermelho)
+        opt Amarelo ou vermelho
+          AV->>N: Notifica com a evidência e o link (vermelho também na ferramenta de incidentes)
+        end
       end
       opt Condição normal
         AV->>E: Conta janela normal; na segunda, encerra
@@ -32,4 +35,4 @@ sequenceDiagram
   R->>CH: Investiga pelo interaction id (UC08)
 ```
 
-Gatilhos e regras: [RN65](../../01-requisitos/regras-de-negocio.md#rn65) a [RN68](../../01-requisitos/regras-de-negocio.md#rn68).
+Gatilhos e regras: [RN65](../../01-requisitos/regras-de-negocio.md#rn65) a [RN69](../../01-requisitos/regras-de-negocio.md#rn69). O alerta informativo fica só no painel.

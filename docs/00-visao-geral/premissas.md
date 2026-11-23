@@ -4,8 +4,8 @@ Premissas valem para **toda** a documentação e para todo o desenvolvimento. Qu
 
 **Situação:** rascunho, aguardando revisão.
 
-## <a id="pr01"></a>PR01 — O MQD interno complementa o oficial; não o substitui
-A instituição continua rodando o cliente oficial do MQD e reportando ao servidor central ([F02](referencias.md#f02), [F10](referencias.md#f10)). O MQD interno lê o mesmo tráfego, pelo Coletor, para **antecipar** o que o resultado oficial vai mostrar. Ele não envia nada ao Banco Central nem à Estrutura de Governança.
+## <a id="pr01"></a>PR01 — O Validador MQD complementa o oficial; não o substitui
+A instituição continua rodando o cliente oficial do MQD e reportando ao servidor central ([F02](referencias.md#f02), [F10](referencias.md#f10)). O Validador MQD lê o mesmo tráfego, pela biblioteca de captura do Coletor, para **antecipar** o que o resultado oficial vai mostrar. Ele só valida e avisa: não envia nada ao Banco Central nem à Estrutura de Governança, e não encaminha nada ao cliente oficial. O envio oficial continua no sistema atual ([PA11](../01-requisitos/perguntas.md#pa11)).
 
 ## <a id="pr02"></a>PR02 — A régua é a do MQD oficial
 O que o cliente oficial valida, e do jeito que ele valida, é a base: JSON Schema do corpo por endpoint e versão, descarte de erros de `if`, caminho sem índices, endpoint pelo template, máscara e amostras por erro ([F08](referencias.md#f08)). Todo afastamento é registrado em ADR. Sem ADR, vale o comportamento oficial.
@@ -14,7 +14,7 @@ O que o cliente oficial valida, e do jeito que ele valida, é a base: JSON Schem
 Regras que o MQD oficial não tem (cabeçalho, janela de datas, regras entre páginas) são úteis, mas não entram no indicador que antecipa o oficial. Elas têm origem própria e indicador próprio ([ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md)).
 
 ## <a id="pr04"></a>PR04 — Fora do caminho da chamada
-Nada no MQD pode atrasar ou derrubar uma chamada Open Finance nem o Coletor. A entrega é assíncrona e durável ([ADR-003](../05-adr/ADR-003-ingestao.md)).
+Nada no Validador MQD pode atrasar ou derrubar uma chamada Open Finance nem a biblioteca de captura. A entrega é assíncrona e durável ([ADR-003](../05-adr/ADR-003-ingestao.md)).
 
 ## <a id="pr05"></a>PR05 — Nenhum dado pessoal sem máscara é gravado
 O corpo bruto só existe no log de ingestão, com retenção curta. Tudo o que o MQD grava passa antes pela máscara ([ADR-006](../05-adr/ADR-006-mascaramento-antes-de-gravar.md)).
@@ -32,4 +32,4 @@ A mesma resposta, com a mesma régua, dá o mesmo resultado. A amostragem não u
 O MQD não altera dados, não bloqueia tráfego e não abre chamado nas outras instituições. Ele produz o indicador, o alerta e a evidência (campo, regra, valor mascarado e `x-fapi-interaction-id`).
 
 ## <a id="pr10"></a>PR10 — Os dois papéis, com peso diferente
-A obrigação regulatória do MQD recai sobre a instituição como **transmissora** ([F04](referencias.md#f04), [F10](referencias.md#f10)). O papel transmissora é o que entra na prévia do IQD da instituição. O papel receptora mede a qualidade do que as outras instituições entregam e nunca se mistura com o primeiro ([PA01](../01-requisitos/perguntas.md#pa01)).
+A obrigação regulatória do MQD oficial recai sobre a instituição como **transmissora** ([F04](referencias.md#f04), [F10](referencias.md#f10)). O papel `SERVER` (transmissora) é o que entra na prévia do IQD da instituição. O papel `CLIENT` (receptora) vira o painel de qualidade das outras instituições e nunca se mistura com o primeiro ([PA01](../01-requisitos/perguntas.md#pa01)).
