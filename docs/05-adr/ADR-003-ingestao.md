@@ -131,7 +131,7 @@ flowchart LR
 ## Consequências
 
 - A biblioteca de captura não conhece o broker. Trocar o broker não muda o contrato.
-- O contrato de envio do Coletor (0.4.0) já troca a API única pelos dois ingestores ([diferenças fechadas](../01-requisitos/contrato-de-entrada.md#diferencas-coletor)).
+- O contrato de envio do Coletor (desde 0.2.0, hoje 0.5.0) já troca a API única pelos dois ingestores ([diferenças fechadas](../01-requisitos/contrato-de-entrada.md#diferencas-coletor)).
 - Reprocessar é reler o tópico a partir de um offset (ou de uma data) com a régua nova e gravar com o `schema_hash` novo. Os agregados precisam aceitar duas réguas no mesmo período.
 - O corpo sem máscara existe no tópico durante a retenção. O acesso ao tópico fica restrito ao ingestor e aos consumidores.
 - O lag do consumidor vira métrica de saúde e alerta.

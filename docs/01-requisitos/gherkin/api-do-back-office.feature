@@ -51,8 +51,21 @@ Funcionalidade: API do Validador MQD para o back-office
   # RN17
   Cenário: Gravação de pseudônimos desligada
     Dado a gravação de pseudônimos desligada na implantação
-    Quando o BFF busca por "documentHash"
+    Quando o BFF busca por "documentHash" ou por "accountHash"
     Então a resposta deve ser 422 com o tipo "criterio-indisponivel"
+
+  # RN18
+  Cenário: Busca por conta encontra só Contas
+    Dado validações de "accounts" e de "credit-cards-accounts" do mesmo cliente
+    Quando o BFF busca pelo "accountHash" da conta
+    Então devem voltar só as validações de "accounts"
+
+  # RN11
+  Cenário: Campo opcional desconhecido numa versão MINOR
+    Dado um evento com "schemaVersion" de uma versão MINOR mais nova e um campo opcional desconhecido
+    Quando ele chega ao ingestor
+    Então o evento deve ser aceito
+    E o campo deve ser ignorado
 
   # RN45
   Cenário: Corpo mascarado lido do log

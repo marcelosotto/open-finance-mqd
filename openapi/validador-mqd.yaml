@@ -66,8 +66,8 @@ paths:
       description: |
         Um critério por vez: `documentHashes`, `accountHashes`, `consentId` ou `fapiInteractionId`.
         Devolve só as linhas não substituídas por reprocessamento. Janela de até 90 dias.
-        Enquanto a gravação de pseudônimos estiver desligada (RN17) ou o `accountHash` não chegar no
-        contrato (RN18), o critério responde 422 com o tipo `criterio-indisponivel`.
+        Com a gravação de pseudônimos desligada (RN17, RN18), `documentHashes` e `accountHashes` respondem
+        422 com o tipo `criterio-indisponivel`. O `accountHash` só existe na família Contas (contrato de envio 0.5.0).
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/Usuario'

@@ -41,7 +41,7 @@ Dois pedidos mudam regras do Validador MQD:
 | T-09 1 s no p95 em 90 dias | ✅ Aceito como meta | Medido no teste de carga; o volume ainda é desconhecido ([PA07](../01-requisitos/perguntas.md#pa07)) |
 | T-10 `/saude/vivo` e `/saude/pronto` | ✅ Aceito | `pronto` confere ClickHouse, MongoDB e Kafka |
 | T-11 Nomes oficiais | ✅ Aceito | O MQD não tem `processTimespan`, `timeToFirstByte`, `additionalInfo` nem `errorCodes`, que são de `chamada.capturada` |
-| M-01 Gravar pseudônimos e `consentId` | ✅ Aceito, pendente do jurídico | Gravação atrás de chave de implantação; busca por tabela ordenada pela chave, não só por bloom filter. O `accountHash` depende do contrato de envio 0.5.0 do Coletor; até lá, o critério responde 422 |
+| M-01 Gravar pseudônimos e `consentId` | ✅ Aceito, pendente do jurídico | Gravação atrás de chave de implantação; busca por tabela ordenada pela chave, não só por bloom filter. O `accountHash` chega desde o contrato de envio 0.5.0 do Coletor, só na família Contas. O critério só responde 422 (`criterio-indisponivel`) com a gravação de pseudônimos desligada |
 | M-02 Posição no log | ✅ Aceito | Inclui o `bodyRef` quando há claim check |
 | M-03 `POST /api/v1/validacoes/consultas` | ✅ Aceito | Na resposta, `family`, `apiVersion`, `clientOrgId` e `serverOrgId` no lugar de `familia`, `versaoApi` e `contraparte` (T-11). Inclui `consentId` |
 | M-04 `GET /api/v1/validacoes/{fapiInteractionId}` | ✅ Aceito | `role` opcional; se o mesmo id existir nos dois papéis, 409 sem ele |

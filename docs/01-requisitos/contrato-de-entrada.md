@@ -1,6 +1,6 @@
 # Contrato de entrada (biblioteca de captura → Validador MQD)
 
-> **Alinhado ao contrato de envio do Coletor 0.4.0 (rascunho).** Este documento diz o que o Validador MQD **recebe**. O contrato que vale é o de envio do Coletor, e os nomes dos campos abaixo são os dele, iguais aos do Validador PCM. A conferência está no fim, em [Diferenças com o Coletor](#diferencas-coletor).
+> **Alinhado ao contrato de envio do Coletor 0.5.0 (rascunho).** Este documento diz o que o Validador MQD **recebe**. O contrato que vale é o de envio do Coletor, e os nomes dos campos abaixo são os dele, iguais aos do Validador PCM. A conferência está no fim, em [Diferenças com o Coletor](#diferencas-coletor).
 
 Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](regras-de-negocio.md#entrada) · [UC01](casos-de-uso/README.md#uc01)
 
@@ -11,7 +11,7 @@ Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](re
 - O mesmo jeito de medir vale nos dois lados. A biblioteca envia em segundo plano, fora do caminho da chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Ambiente:** produção, com dado real. Em homologação e no ambiente local, o Simulador faz o papel das outras instituições.
 - **Filtro na origem:** a biblioteca só envia ao Validador MQD respostas `GET` 2XX com corpo, por um filtro configurável. É a minimização da LGPD. Os demais eventos não chegam ([RN12](regras-de-negocio.md#rn12)).
-- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só o pseudônimo pronto (`documentHash`) e nunca o documento nem a chave ([RN17](regras-de-negocio.md#rn17)).
+- **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só os pseudônimos prontos (`documentHash` e, na família Contas, `accountHash`) e nunca o documento, a conta nem a chave ([RN17](regras-de-negocio.md#rn17)).
 
 ## Como chega
 - Pelo **ingestor do próprio Validador MQD** ([ADR-003](../05-adr/ADR-003-ingestao.md)). Cada módulo tem o seu ingestor: o Validador PCM recebe da mesma biblioteca só os metadados, e nunca o corpo.
@@ -62,7 +62,8 @@ Um por resposta `GET` 2XX com corpo, nos dois papéis. Os nomes que existem no r
 | `bodyBytes` | inteiro | Sim | Limite de tamanho ([RN27](regras-de-negocio.md#rn27)) | — |
 | `bodySkipReason` | `corpo_grande_demais` ou vazio | Não | Acima do teto absoluto da biblioteca, o evento chega sem corpo e recebe `body_too_large` ([RN27](regras-de-negocio.md#rn27)) | — |
 | `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente (HMAC-SHA256 do documento). Gravado em `validacoes` para a busca do atendimento, atrás de chave de implantação e pendente do jurídico ([RN17](regras-de-negocio.md#rn17)) | — |
-| `hmacKeyVersion` | texto | Sim se houver `documentHash` | Saber com qual versão da chave o pseudônimo foi feito | — |
+| `accountHash` | 64 hex ou vazio | Não | Pseudônimo da conta, só na família Contas: HMAC-SHA256 de `conta\|{compeCode}\|{branchCode}\|{number}\|{checkDigit}`, com a mesma chave do `documentHash`. Vazio quando a biblioteca não conhece a conta. Gravado como o `documentHash` ([RN18](regras-de-negocio.md#rn18)) | — |
+| `hmacKeyVersion` | texto | Sim se houver `documentHash` ou `accountHash` | Saber com qual versão da chave os pseudônimos foram feitos | — |
 
 **O que o Validador MQD não recebe:** o documento do cliente em claro, a chave HMAC, o token e a URL real com identificadores. Se um dado pessoal vier dentro do corpo, a máscara trata ([RN40](regras-de-negocio.md#rn40)).
 
@@ -84,11 +85,11 @@ A paginação encerrada antes do fim não gera este evento.
 2. `endpoint` é o template, nunca a URL real.
 3. O `x-fapi-interaction-id` é novo a cada página, e as páginas ficam ligadas pelo `correlationId`.
 4. A mesma ocorrência gera sempre o mesmo `eventId` em qualquer reenvio.
-5. Uma mudança de campo sobe `schemaVersion`. O ingestor aceita a versão MAJOR atual e a anterior.
+5. Uma mudança de campo sobe `schemaVersion`. O ingestor aceita a versão MAJOR atual e a anterior. Numa mudança MINOR, o ingestor aceita o evento e ignora o campo opcional que ainda não conhece ([RN11](regras-de-negocio.md#rn11)).
 6. A biblioteca não descarta silenciosamente: todo descarte vira métrica.
 
 ## <a id="diferencas-coletor"></a>Diferenças com o Coletor
-Conferido contra o contrato de envio do Coletor 0.4.0 em 23/11/2026. A lista anterior foi feita contra o contrato de saída 0.1.0.
+Conferido contra o contrato de envio do Coletor 0.5.0 em 23/11/2026. A lista anterior foi feita contra o contrato de saída 0.1.0.
 
 | Ponto | Situação |
 |---|---|
@@ -101,4 +102,5 @@ Conferido contra o contrato de envio do Coletor 0.4.0 em 23/11/2026. A lista ant
 | `paginacao.concluida` só com `role` `CLIENT` (coleta ativa) | ✅ Fechado |
 | Campos só de `chamada.capturada` (`processTimespan`, `timeToFirstByte`, `outcome`, `statusOrigin`, `path`, `additionalInfo`, `errorCodes`): o Validador MQD não consome esse evento | ✅ Fora do escopo |
 | Corpo sem máscara no log: proposta de 7 dias com acesso restrito | ⏳ Pendente do jurídico ([PA04](perguntas.md#pa04)) |
-| `accountHash`, pedido pelo back-office para a versão 0.5.0: ainda não está no contrato de envio. Quando entrar, é gravado como o `documentHash` ([RN18](regras-de-negocio.md#rn18)) | ⏳ Pendente do Coletor |
+| `accountHash` (0.5.0): opcional, só na família Contas, mesma chave e mesma `hmacKeyVersion` do `documentHash`. Gravado como o `documentHash` ([RN18](regras-de-negocio.md#rn18)) | ✅ Fechado |
+| Campo opcional desconhecido numa versão MINOR: aceito e ignorado pelo ingestor | ✅ Fechado |
