@@ -2,7 +2,7 @@
 
 Relacionados: [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [ADR-004](../05-adr/ADR-004-clickhouse-e-estado.md) · [ADR-003](../05-adr/ADR-003-ingestao.md)
 
-Proposta. O banco analítico parte do esquema da POC, com o que faltava para o IQD: `role`, tipo de erro oficial, régua, escopo oficial e substituição por reprocessamento ([confronto](../01-requisitos/confronto-com-a-poc.md#ingestão-e-armazenamento)). Os produtos dependem de [PA05](../01-requisitos/perguntas.md#pa05).
+Proposta. O banco analítico parte do esquema da POC, com o que faltava para o IQD: `role`, tipo de erro oficial, régua, escopo oficial e substituição por reprocessamento ([confronto](../01-requisitos/confronto-com-a-poc.md#ingestão-e-armazenamento)). Os produtos foram confirmados em [PA05](../01-requisitos/perguntas.md#pa05): ClickHouse gerenciado em BYOC e MongoDB.
 
 ## MER
 
@@ -127,6 +127,8 @@ erDiagram
 No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, por `trace_id`, `schema_hash` e chave do erro.
 
 ## ClickHouse (banco `mqd`)
+Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da instituição ([ADR-004](../05-adr/ADR-004-clickhouse-e-estado.md)). Toda tabela tem partição mensal e TTL pela retenção da última coluna. No ambiente local, um contêiner ClickHouse.
+
 | Tabela | Grão | Ordenação | Retenção ([RN44](../01-requisitos/regras-de-negocio.md#rn44)) |
 |---|---|---|---|
 | `validacoes` | Uma linha por resposta avaliada | `(role, contraparte, endpoint, validado_em)` | 90 dias |
@@ -146,7 +148,7 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 
 **Migrações:** versionadas, nunca um script que só cria quando não existe. Esse foi o problema da POC.
 
-## Banco de estado (MongoDB, proposta)
+## Banco de estado (MongoDB)
 | Coleção | Conteúdo | Observação |
 |---|---|---|
 | `reguas` | Régua: commit, avisos, ativa, ativação | Uma ativa por vez; a troca é atômica |
@@ -167,6 +169,6 @@ No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, po
 | `amostra:{role}:{contraparte}:{endpoint}:{campo}:{tipo}:{hora}` | Amostras reservadas na hora | 2 horas |
 
 ## O que não é gravado
-- O corpo sem máscara: só existe no Kafka, por 7 dias e com acesso restrito ([PR05](../00-visao-geral/premissas.md#pr05), [RN44](../01-requisitos/regras-de-negocio.md#rn44)).
+- O corpo sem máscara: só existe nos tópicos do MQD no Kafka, por 7 dias e com acesso restrito ([PR05](../00-visao-geral/premissas.md#pr05), [RN44](../01-requisitos/regras-de-negocio.md#rn44)).
 - O documento do cliente. Ele nunca chega em claro fora do corpo, e o pseudônimo (`documentHash`) que vem no evento não é gravado na primeira versão ([RN17](../01-requisitos/regras-de-negocio.md#rn17)).
 - A resposta válida: grava só o resultado, sem payload.

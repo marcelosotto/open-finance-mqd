@@ -210,7 +210,6 @@ classDiagram
   }
   class GravadorClickHouse
   class LogKafka
-  class LogRabbitStreams
   class IRelogio {
     <<interface>>
     +DateTime Agora
@@ -222,13 +221,12 @@ classDiagram
   ConsumidorEmLote --> IGravadorDeResultados
   ConsumidorEmLote --> IRelogio
   ILogDeEventos <|.. LogKafka
-  ILogDeEventos <|.. LogRabbitStreams
   IGravadorDeResultados <|.. GravadorClickHouse
 ```
 
 - `Confirmar` só roda depois de `GravarAsync` dar certo. Se cair entre os dois, o lote é relido, e o deduplicador e a chave da tabela evitam duplicar ([RNF04](../../01-requisitos/requisitos.md#rnf04)).
 - O reprocessamento usa o mesmo `ConsumidorEmLote`, com um grupo de consumo próprio, uma posição inicial por data e a régua escolhida no lugar de `IReguaAtiva` ([RN76](../../01-requisitos/regras-de-negocio.md#rn76)).
-- Só uma das implementações de `ILogDeEventos` vai existir, conforme [PA05](../../01-requisitos/perguntas.md#pa05).
+- `ILogDeEventos` tem uma implementação, `LogKafka` ([PA05](../../01-requisitos/perguntas.md#pa05)). A interface fica para os testes.
 
 ## Avaliação
 

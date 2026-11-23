@@ -1,6 +1,6 @@
 # ADR-003: Ingestão por endpoint próprio e log durável com releitura
 
-**Status:** Proposto. Revisado em 22/11/2026: um ingestor por módulo. O produto do log depende de confirmação do time de infraestrutura ([PA05](../01-requisitos/perguntas.md#pa05)).
+**Status:** Proposto. Revisado em 22/11/2026: um ingestor por módulo. Revisado em 23/11/2026: Kafka confirmado, num cluster compartilhado pela plataforma com tópicos por módulo ([PA05](../01-requisitos/perguntas.md#pa05)). A retenção segue pendente do jurídico ([PA04](../01-requisitos/perguntas.md#pa04)).
 **Data:** 2026-11-22
 
 Relacionados: [contrato de entrada](../01-requisitos/contrato-de-entrada.md) · [perguntas](../01-requisitos/perguntas.md)
@@ -42,7 +42,7 @@ O usuário levantou uma hipótese: um endpoint que aceite muito volume e enfilei
 | Durabilidade | Com o envio aceito, o dado não pode se perder |
 | Releitura e reprocessamento | Quando a régua muda (spec nova ou correção do conversor), é preciso revalidar o período |
 | Backpressure | O validador mais lento não pode derrubar o endpoint nem a biblioteca de captura |
-| Custo de operação | Componentes que a empresa já opera pesam menos ([PA05](../01-requisitos/perguntas.md#pa05)) |
+| Custo de operação | Componentes que a instituição já opera pesam menos. O Kafka já é operado ([PA05](../01-requisitos/perguntas.md#pa05)) |
 | Isolamento dos produtores | O produtor não conhece a infraestrutura |
 | Escrita no ClickHouse | Lotes grandes, sem um insert por mensagem |
 | Mais de um consumidor | Dentro do Validador MQD: worker de validação e reprocessamento leem o mesmo log |
@@ -95,14 +95,17 @@ O usuário levantou uma hipótese: um endpoint que aceite muito volume e enfilei
 
 ## Decisão (recomendada)
 
-**Ingestor próprio do Validador MQD + Kafka como log com releitura + consumidor .NET em lote + ClickHouse.** É a opção (b). A variante **RabbitMQ Streams** da opção (a) fica como alternativa equivalente.
+**Ingestor próprio do Validador MQD + Kafka como log com releitura + consumidor .NET em lote + ClickHouse.** É a opção (b). A variante **RabbitMQ Streams** da opção (a) deixou de ser alternativa: a instituição já opera Kafka ([PA05](../01-requisitos/perguntas.md#pa05)).
 
-- **Um ingestor por módulo.** O Validador MQD tem o seu ingestor, o seu Kafka, o seu worker de validação e o seu ClickHouse. A biblioteca de captura envia direto a ele. O Validador PCM tem os seus e recebe da mesma biblioteca só os metadados, nunca o corpo. Não há API de ingestão compartilhada.
+- **Um ingestor por módulo.** O Validador MQD tem o seu ingestor, os seus tópicos no Kafka, o seu worker de validação e o seu banco no ClickHouse. A biblioteca de captura envia direto a ele. O Validador PCM tem os seus e recebe da mesma biblioteca só os metadados, nunca o corpo. Não há API de ingestão compartilhada.
   - **A favor:** o corpo da resposta, que tem dado pessoal, só existe no Validador MQD. Cada módulo escala, falha e evolui sozinho. O dono de cada ingestor é claro.
   - **Contra:** a biblioteca envia duas vezes (corpo e metadados ao Validador MQD, só metadados ao Validador PCM), e o contrato precisa ser o mesmo nos dois ingestores. A biblioteca já mede uma vez e envia em segundo plano, então o custo fica fora da chamada.
 - **Protocolo:** HTTP com JSON gzip em lotes de até 5.000 eventos ou 5 MB. gRPC fica como evolução, se o teste de carga (k6) pedir.
 - **A propriedade que decide é o log com releitura,** não o produto. A régua do Validador MQD muda a cada versão de spec, e uma correção do conversor exige revalidar os últimos dias. Fila que apaga na confirmação não permite isso.
-- **Produto:** Kafka. RabbitMQ Streams, se o time de infraestrutura disser que é o que já se opera. Não implantar os dois ([PA05](../01-requisitos/perguntas.md#pa05), pendente). No ambiente local e nos testes, Kafka em modo KRaft ou Redpanda.
+- **Produto:** Kafka, que a instituição já opera ([PA05](../01-requisitos/perguntas.md#pa05)). O Kafka fica sempre atrás do ingestor: nenhum produtor fala com ele.
+- **Cluster compartilhado:** um cluster Kafka da plataforma, com tópicos separados por módulo (MQD, PCM e Coletor). Cada módulo tem ACL e retenção próprias. Só o ingestor e os consumidores do Validador MQD acessam os tópicos do MQD, que levam o corpo bruto.
+- **Releitura:** a plataforma permite releitura de até 30 dias. Nos tópicos do MQD com o corpo bruto, a retenção proposta é menor, de 7 dias, até a decisão do jurídico (abaixo).
+- **Ambiente local e testes:** Redpanda ou Kafka em modo KRaft, com docker compose e Testcontainers.
 - **Retenção (proposta, pendente do jurídico, [PA04](../01-requisitos/perguntas.md#pa04)):**
   - Tópico com o corpo bruto: 7 dias, com acesso restrito ao ingestor e aos consumidores. É a janela de reprocessamento.
   - Log de ingestão, só com metadados (lote, produtor, `eventId`, aceito ou recusado e motivo): 30 dias.
@@ -132,4 +135,5 @@ flowchart LR
 - Reprocessar é reler o tópico a partir de um offset (ou de uma data) com a régua nova e gravar com o `schema_hash` novo. Os agregados precisam aceitar duas réguas no mesmo período.
 - O corpo sem máscara existe no tópico durante a retenção. O acesso ao tópico fica restrito ao ingestor e aos consumidores.
 - O lag do consumidor vira métrica de saúde e alerta.
-- O docker compose do Validador MQD sobe ingestor, Kafka, worker, ClickHouse, MongoDB e Redis, e usa o Simulador como fonte de tráfego.
+- O docker compose do Validador MQD sobe ingestor, Redpanda ou Kafka KRaft, worker, ClickHouse, MongoDB e Redis, e usa o Simulador como fonte de tráfego.
+- O cluster compartilhado exige ACL e cota por módulo: um módulo não pode ler os tópicos do outro nem esgotar o cluster ([R10](../07-gerenciamento/riscos.md)).

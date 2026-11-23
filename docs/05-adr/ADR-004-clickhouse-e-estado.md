@@ -1,6 +1,6 @@
 # ADR-004: ClickHouse para resultados e banco de estado para o resto
 
-**Status:** Proposto (depende de [PA05](../01-requisitos/perguntas.md#pa05))
+**Status:** Proposto. Revisado em 23/11/2026: ClickHouse gerenciado em BYOC e MongoDB confirmados ([PA05](../01-requisitos/perguntas.md#pa05)). Falta o time de infraestrutura confirmar o Redis e onde tudo roda ([PA12](../01-requisitos/perguntas.md#pa12)).
 **Data:** 2026-11-22
 
 ## Contexto
@@ -8,7 +8,10 @@ O MQD grava uma linha por resposta e outra por erro, em volume de tráfego, e l�
 
 ## Decisão
 - **ClickHouse** para resultados, erros, amostras, régua e agregados (visões materializadas por hora). A escrita é em lotes grandes ([ADR-003](ADR-003-ingestao.md)).
-- **Banco de estado** para configuração, alertas, ciclo de vida, régua ativa, retorno oficial, conciliação, reprocessamento e histórico. Proposta: o mesmo banco de documentos usado pelo simulador, que a empresa já opera.
+  - **Gerenciado no modelo BYOC** (Bring Your Own Cloud): roda na conta de nuvem da instituição, com dados, discos e rede dela. O fornecedor do ClickHouse opera só pelo plano de controle. O jurídico revisa esse acesso de operação junto com a retenção ([PA04](../01-requisitos/perguntas.md#pa04)).
+  - **Um banco por módulo** (`mqd` para o Validador MQD), partição mensal e TTL pela retenção ([RN44](../01-requisitos/regras-de-negocio.md#rn44)).
+  - No ambiente local e nos testes, um contêiner ClickHouse.
+- **Banco de estado** para configuração, alertas, ciclo de vida, régua ativa, retorno oficial, conciliação, reprocessamento e histórico. **MongoDB** ([PA05](../01-requisitos/perguntas.md#pa05)).
 - **Redis** para idempotência e cota de amostras, compartilhadas entre instâncias.
 
 ## Alternativas consideradas

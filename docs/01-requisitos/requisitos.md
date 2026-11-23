@@ -35,6 +35,6 @@ Documentos relacionados: [Regras de negócio](regras-de-negocio.md) · [Casos de
 | <a id="rnf08"></a>RNF08 | **Privacidade:** nenhum documento puro ou nome de cliente é gravado. Um teste percorre todas as saídas ([RN42](regras-de-negocio.md#rn42)). |
 | <a id="rnf09"></a>RNF09 | **Testes:** cobertura de 100% no domínio e de 80% no total, com os cenários Gherkin rodando no CI. |
 | <a id="rnf10"></a>RNF10 | **Observabilidade:** logs, métricas e traces em OpenTelemetry, com lag do log, descartes, custo da validação e cobertura. |
-| <a id="rnf11"></a>RNF11 | **Execução local:** o Validador MQD roda 100% local com docker compose (ingestor, Kafka ou Redpanda, workers, API, ClickHouse, MongoDB e Redis), com o Simulador no papel das outras instituições e chave HMAC falsa e fixa. Os testes de integração usam Testcontainers ([PA05](perguntas.md#pa05)). |
+| <a id="rnf11"></a>RNF11 | **Execução local:** o Validador MQD roda 100% local com docker compose (ingestor, Redpanda ou Kafka KRaft, workers, API, contêiner ClickHouse, MongoDB e Redis), com o Simulador no papel das outras instituições e chave HMAC falsa e fixa. Os testes de integração usam Testcontainers ([PA05](perguntas.md#pa05)). |
 | <a id="rnf12"></a>RNF12 | **Configuração sem deploy:** vale em até 1 minuto ([RN80](regras-de-negocio.md#rn80)). |
 | <a id="rnf13"></a>RNF13 | **Custo da validação:** uma página de 1.000 transações é validada em até 150 ms quando válida e em até 400 ms quando inválida (a POC mediu cerca de 100 e 250 ms). |
