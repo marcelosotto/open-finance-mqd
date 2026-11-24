@@ -128,6 +128,8 @@ flowchart LR
   rep --> ch
 ```
 
+<!-- svg: 05-adr--ADR-003-ingestao--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../diagramas/05-adr--ADR-003-ingestao--1.svg)</sub>
+
 ## Consequências
 
 - A biblioteca de captura não conhece o broker. Trocar o broker não muda o contrato.

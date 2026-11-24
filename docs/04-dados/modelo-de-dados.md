@@ -132,6 +132,8 @@ erDiagram
   }
 ```
 
+<!-- svg: 04-dados--modelo-de-dados--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../diagramas/04-dados--modelo-de-dados--1.svg)</sub>
+
 No ClickHouse não há chave estrangeira: as ligações do MER são lógicas, por `trace_id`, `schema_hash` e chave do erro.
 
 ## ClickHouse (banco `mqd`)

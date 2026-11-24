@@ -21,6 +21,8 @@ flowchart LR
   i3 -.->|"aceitos e recusados"| ch[("ClickHouse<br/>log de ingestão")]
 ```
 
+<!-- svg: 02-arquitetura--c4--C3-componentes--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--1.svg)</sub>
+
 | Componente | Responsabilidade | Regras |
 |---|---|---|
 | Autenticação | Identifica o produtor; sem credencial, 401 | [RN11](../../01-requisitos/regras-de-negocio.md#rn11) |
@@ -66,6 +68,8 @@ flowchart LR
   p10-.->ch
 ```
 
+<!-- svg: 02-arquitetura--c4--C3-componentes--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--2.svg)</sub>
+
 | Componente | Responsabilidade | Regras |
 |---|---|---|
 | Consumidor em lote | Lê do log por partição e confirma o offset só depois da gravação | [RNF04](../../01-requisitos/requisitos.md#rnf04) |
@@ -102,6 +106,8 @@ flowchart LR
   ciclo --> gat --> est
   gat --> not --> canal
 ```
+
+<!-- svg: 02-arquitetura--c4--C3-componentes--3.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--3.svg)</sub>
 
 | Componente | Responsabilidade | Regras |
 |---|---|---|

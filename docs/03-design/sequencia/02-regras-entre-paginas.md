@@ -24,4 +24,6 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--02-regras-entre-paginas--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--02-regras-entre-paginas--1.svg)</sub>
+
 O resumo leva só a contagem e os `transactionId`, não os corpos. As páginas já foram validadas uma a uma ([RN35](../../01-requisitos/regras-de-negocio.md#rn35) a [RN37](../../01-requisitos/regras-de-negocio.md#rn37)).
