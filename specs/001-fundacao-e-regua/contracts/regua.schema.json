@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-finance-mqd/contratos/regua.schema.json",
+  "title": "Régua do Validador MQD (arquivo embutido)",
+  "type": "object",
+  "required": ["formato", "reguaId", "repositorio", "commitDasSpecs", "versaoClienteOficial", "avisos", "schemas"],
+  "additionalProperties": false,
+  "properties": {
+    "formato": { "const": 1 },
+    "reguaId": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+    "repositorio": { "type": "string" },
+    "commitDasSpecs": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "versaoClienteOficial": { "type": "string" },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["api", "endpoint", "campo", "palavraChave", "motivo"],
+        "additionalProperties": false,
+        "properties": {
+          "api": { "type": "string" },
+          "endpoint": { "type": "string" },
+          "campo": { "type": "string" },
+          "palavraChave": { "type": "string" },
+          "motivo": { "type": "string" }
+        }
+      }
+    },
+    "schemas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["api", "family", "endpoint", "versaoApi", "versaoSpec", "schemaHash", "noEscopoOficial", "schema"],
+        "additionalProperties": false,
+        "properties": {
+          "api": { "type": "string" },
+          "family": { "type": "string" },
+          "endpoint": { "type": "string", "pattern": "^/open-banking/" },
+          "versaoApi": { "type": "string", "pattern": "^v[0-9]+$" },
+          "versaoSpec": { "type": "string" },
+          "schemaHash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+          "noEscopoOficial": { "type": "boolean" },
+          "schema": { "type": "object" }
+        }
+      }
+    }
+  }
+}
