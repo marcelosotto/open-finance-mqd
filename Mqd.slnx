@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mqd.Dominio/Mqd.Dominio.csproj" />
+    <Project Path="src/Mqd.Regua/Mqd.Regua.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Mqd.Ferramentas/Mqd.Ferramentas.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mqd.Testes.Unidade/Mqd.Testes.Unidade.csproj" />
+    <Project Path="tests/Mqd.Testes.Aceitacao/Mqd.Testes.Aceitacao.csproj" />
+    <Project Path="tests/Mqd.Testes.Arquitetura/Mqd.Testes.Arquitetura.csproj" />
+  </Folder>
+</Solution>

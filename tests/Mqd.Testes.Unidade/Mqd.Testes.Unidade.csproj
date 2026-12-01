@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mqd.Dominio\Mqd.Dominio.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
+    <ProjectReference Include="..\..\tools\Mqd.Ferramentas\Mqd.Ferramentas.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

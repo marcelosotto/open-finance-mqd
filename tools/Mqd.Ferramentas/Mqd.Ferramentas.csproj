@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mqd.Testes.Unidade" />
+    <InternalsVisibleTo Include="Mqd.Testes.Aceitacao" />
+  </ItemGroup>
+</Project>
