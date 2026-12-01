@@ -1,6 +1,6 @@
 # ADR-003: Ingestão por endpoint próprio e log durável com releitura
 
-**Status:** Proposto. Revisado em 22/11/2026: um ingestor por módulo. Revisado em 23/11/2026: Kafka confirmado, num cluster compartilhado pela plataforma com tópicos por módulo ([PA05](../01-requisitos/perguntas.md#pa05)). A retenção segue pendente do jurídico ([PA04](../01-requisitos/perguntas.md#pa04)).
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia. Revisado em 22/11/2026: um ingestor por módulo. Revisado em 23/11/2026: Kafka confirmado, num cluster compartilhado pela plataforma com tópicos por módulo ([PA05](../01-requisitos/perguntas.md#pa05)). A retenção segue pendente do jurídico ([PA04](../01-requisitos/perguntas.md#pa04)).
 **Data:** 2026-11-22
 
 Relacionados: [contrato de entrada](../01-requisitos/contrato-de-entrada.md) · [perguntas](../01-requisitos/perguntas.md)

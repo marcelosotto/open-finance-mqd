@@ -1,6 +1,6 @@
 # ADR-005: Paridade com o MQD oficial e regras extras separadas
 
-**Status:** Proposto
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia
 **Data:** 2026-11-22
 
 ## Contexto

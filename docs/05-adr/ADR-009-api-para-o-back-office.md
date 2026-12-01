@@ -1,6 +1,6 @@
 # ADR-009: API do Validador MQD para o back-office
 
-**Status:** Proposto. A gravação de pseudônimos e o acesso ao corpo bruto dependem do jurídico ([PA04](../01-requisitos/perguntas.md#pa04)).
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia. A gravação de pseudônimos e o acesso ao corpo bruto dependem do jurídico ([PA04](../01-requisitos/perguntas.md#pa04)).
 **Data:** 2026-11-23
 
 Relacionados: [contrato OpenAPI](../../openapi/validador-mqd.yaml) · [C2](../02-arquitetura/c4/C2-conteineres.md) · [C3](../02-arquitetura/c4/C3-componentes.md#api-do-validador-mqd) · [modelo de dados](../04-dados/modelo-de-dados.md)

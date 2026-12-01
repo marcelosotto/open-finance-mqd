@@ -1,6 +1,6 @@
 # ADR-007: Cenários Gherkin executados com Reqnroll
 
-**Status:** Proposto
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia
 **Data:** 2026-11-22
 
 ## Contexto
