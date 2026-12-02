@@ -1,0 +1,103 @@
+# O Validador MQD sozinho, 100% local (RNF11): ingestor, worker e API da mesma imagem, com Redpanda, ClickHouse e Redis.
+# O MongoDB entra com o estado dos alertas e do ciclo de vida (spec 006). Token e chaves são os fictícios do local.
+#
+#   docker compose up -d --build
+#   curl -s -H 'Authorization: Bearer token-de-servico-local' http://127.0.0.1:18095/api/v1/erros
+#
+# Para ter tráfego do Simulador e do Coletor, use o compose do back-office, perfil coletor (README).
+name: validador-mqd
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v25.2.9
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    mem_limit: 2g
+    environment:
+      CLICKHOUSE_USER: mqd
+      CLICKHOUSE_PASSWORD: mqd-local
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:18124:8123" # para abrir o banco mqd num cliente da máquina
+    volumes:
+      - dados-clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "mqd", "--password", "mqd-local", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7.4
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ingestor:
+    build: .
+    image: open-finance-mqd:local
+    environment: &ambiente
+      Mqd__Papeis: ingestor
+      Mqd__TokenDeServico: token-de-servico-local
+      Mqd__GravarPseudonimos: "true" # chave de implantação: ligada só no local, até o jurídico (PA04)
+      Mqd__Kafka__Servidores: redpanda:9092
+      Mqd__ClickHouse__Url: http://clickhouse:8123/
+      Mqd__ClickHouse__Usuario: mqd
+      Mqd__ClickHouse__Senha: mqd-local
+      Mqd__ClickHouse__Banco: mqd
+      Mqd__Redis__Conexao: redis:6379
+    ports:
+      - "127.0.0.1:18090:8080" # POST /ingestao/v1/{eventType}
+    mem_limit: 512m
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "dotnet", "Mqd.Host.dll", "--verificar", "http://localhost:8080/saude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    image: open-finance-mqd:local
+    environment:
+      <<: *ambiente
+      Mqd__Papeis: worker
+    mem_limit: 768m
+    depends_on:
+      ingestor:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api:
+    image: open-finance-mqd:local
+    environment:
+      <<: *ambiente
+      Mqd__Papeis: api
+    ports:
+      - "127.0.0.1:18095:8080"
+    mem_limit: 512m
+    depends_on:
+      worker:
+        condition: service_started
+
+volumes:
+  dados-clickhouse:

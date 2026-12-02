@@ -7,25 +7,29 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Mqd.Servico.Armazenamento;
 using Testcontainers.ClickHouse;
+using Testcontainers.Redis;
 using Testcontainers.Redpanda;
 
 [assembly: AssemblyFixture(typeof(Mqd.Testes.Integracao.Infraestrutura))]
 
 namespace Mqd.Testes.Integracao;
 
-/// <summary>Redpanda e ClickHouse descartáveis (RNF11). Sem Docker, os testes falham, nunca pulam.</summary>
+/// <summary>Redpanda, ClickHouse e Redis descartáveis (RNF11). Sem Docker, os testes falham, nunca pulam.</summary>
 public sealed class Infraestrutura : IAsyncLifetime
 {
     public RedpandaContainer Redpanda { get; } = new RedpandaBuilder("docker.redpanda.com/redpandadata/redpanda:v25.2.9").Build();
 
     public ClickHouseContainer ClickHouse { get; } = new ClickHouseBuilder("clickhouse/clickhouse-server:25.8").Build();
 
-    public async ValueTask InitializeAsync() => await Task.WhenAll(Redpanda.StartAsync(), ClickHouse.StartAsync());
+    public RedisContainer Redis { get; } = new RedisBuilder("redis:7.4").Build();
+
+    public async ValueTask InitializeAsync() => await Task.WhenAll(Redpanda.StartAsync(), ClickHouse.StartAsync(), Redis.StartAsync());
 
     public async ValueTask DisposeAsync()
     {
         await Redpanda.DisposeAsync();
         await ClickHouse.DisposeAsync();
+        await Redis.DisposeAsync();
     }
 
     public string UrlDoClickHouse => $"http://{ClickHouse.Hostname}:{ClickHouse.GetMappedPublicPort(8123)}/";
@@ -42,7 +46,10 @@ internal sealed class FabricaCompleta(Infraestrutura infra, string banco) : WebA
         builder.UseSetting("Mqd:Kafka:Servidores", infra.Redpanda.GetBootstrapAddress());
         builder.UseSetting("Mqd:Kafka:TopicoDeRespostas", $"{banco}.resposta.capturada");
         builder.UseSetting("Mqd:Kafka:TopicoDePaginacoes", $"{banco}.paginacao.concluida");
+        builder.UseSetting("Mqd:Kafka:TopicoDoLogDeIngestao", $"{banco}.log-ingestao");
         builder.UseSetting("Mqd:Kafka:Grupo", $"{banco}-validacao");
+        builder.UseSetting("Mqd:Redis:Conexao", infra.Redis.GetConnectionString());
+        builder.UseSetting("Mqd:Redis:Prefixo", $"{banco}:");
         builder.UseSetting("Mqd:ClickHouse:Url", infra.UrlDoClickHouse);
         builder.UseSetting("Mqd:ClickHouse:Usuario", ClickHouseBuilder.DefaultUsername);
         builder.UseSetting("Mqd:ClickHouse:Senha", ClickHouseBuilder.DefaultPassword);
@@ -125,7 +132,7 @@ public sealed class FatiaDePontaAPontaTests(Infraestrutura infra)
         // Sem token, 401; rota de spec seguinte, 501; validação inexistente, 404.
         using var anonimo = fabrica.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonimo.GetAsync(new Uri($"/api/v1/validacoes/{id}", UriKind.Relative), Cancelamento)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotImplemented, (await cliente.GetAsync(new Uri("/api/v1/alertas", UriKind.Relative), Cancelamento)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotImplemented, (await cliente.GetAsync(new Uri("/api/v1/reprocessamentos", UriKind.Relative), Cancelamento)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync(new Uri($"/api/v1/validacoes/{Guid.NewGuid()}", UriKind.Relative), Cancelamento)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync(new Uri("/saude/pronto", UriKind.Relative), Cancelamento)).StatusCode);
     }
@@ -176,8 +183,8 @@ public sealed class FatiaDePontaAPontaTests(Infraestrutura infra)
         var cliente = fabrica.Services.GetRequiredService<ClienteClickHouse>();
         await fabrica.Services.GetRequiredService<AplicacaoDasMigracoes>().Pronto.WaitAsync(TimeSpan.FromSeconds(60), Cancelamento);
 
-        Assert.Empty(await Migracoes.Aplicar(cliente, 90, Cancelamento));
+        Assert.Empty(await Migracoes.Aplicar(cliente, new Mqd.Servico.OpcoesDoClickHouse(), Cancelamento));
         var versoes = await cliente.Consultar("SELECT versao FROM mqd_migracoes.migracoes ORDER BY versao", new Dictionary<string, string>(), Cancelamento);
-        Assert.Equal([1L, 2L, 3L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
     }
 }

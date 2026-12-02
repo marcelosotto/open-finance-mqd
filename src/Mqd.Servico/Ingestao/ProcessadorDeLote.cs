@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Mqd.Dominio.Amostras;
 using Mqd.Dominio.Regua;
 using Mqd.Dominio.Validacao;
 using Mqd.Validacao;
@@ -11,8 +12,16 @@ namespace Mqd.Servico.Ingestao;
 /// <summary>Uma mensagem lida do log, com a posição para a investigação (ADR-009, M-02).</summary>
 public sealed record MensagemDoLog(string Topico, int Particao, long Offset, byte[] Valor);
 
+/// <summary>
+/// Um erro de uma resposta inválida que pode virar amostra (RN43) e interação guardada (RN29), se a cota da hora deixar.
+/// </summary>
+public sealed record CandidataDoErro(ErroNaHora Erro, JsonObject Amostra, JsonObject Interacao);
+
 /// <summary>As linhas de um lote para o ClickHouse.</summary>
-public sealed record LinhasDoLote(IReadOnlyList<JsonObject> Validacoes, IReadOnlyList<JsonObject> Erros, int Malformados);
+public sealed record LinhasDoLote(IReadOnlyList<JsonObject> Validacoes, IReadOnlyList<JsonObject> Erros, int Malformados)
+{
+    public IReadOnlyList<CandidataDoErro> Candidatas { get; init; } = [];
+}
 
 /// <summary>
 /// Valida um lote de <c>resposta.capturada</c> com a spec 002 e monta as linhas de <c>validacoes</c> e
@@ -25,10 +34,11 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
         ArgumentNullException.ThrowIfNull(mensagens);
         var validacoes = new List<JsonObject>();
         var erros = new List<JsonObject>();
+        var candidatas = new List<CandidataDoErro>();
         var malformados = 0;
         foreach (var mensagem in mensagens)
         {
-            if (Processar(mensagem) is not var (validacao, linhasDeErro))
+            if (Processar(mensagem) is not var (validacao, linhasDeErro, candidatasDaResposta))
             {
                 malformados++;
                 continue;
@@ -36,12 +46,13 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
 
             validacoes.Add(validacao);
             erros.AddRange(linhasDeErro);
+            candidatas.AddRange(candidatasDaResposta);
         }
 
-        return new LinhasDoLote(validacoes, erros, malformados);
+        return new LinhasDoLote(validacoes, erros, malformados) { Candidatas = candidatas };
     }
 
-    private (JsonObject, IReadOnlyList<JsonObject>)? Processar(MensagemDoLog mensagem)
+    private (JsonObject, IReadOnlyList<JsonObject>, IReadOnlyList<CandidataDoErro>)? Processar(MensagemDoLog mensagem)
     {
         JsonDocument documento;
         try
@@ -126,8 +137,42 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
                 ["valor_mascarado"] = e.ValorMascarado,
                 ["esperado"] = e.Esperado,
             }).ToList();
-            return (validacao, linhasDeErro);
+            return (validacao, linhasDeErro, Candidatas(resultado, role, contraparte ?? "", quando, validacao));
         }
+    }
+
+    /// <summary>Só resposta inválida com payload mascarado vira amostra: a válida grava só o resultado (modelo de dados).</summary>
+    private static List<CandidataDoErro> Candidatas(ResultadoDaValidacao resultado, Role role, string contraparte, DateTimeOffset quando, JsonObject validacao)
+    {
+        if (resultado.PayloadMascarado is not { } payload)
+        {
+            return [];
+        }
+
+        var endpoint = validacao["endpoint"]!.GetValue<string>();
+        return resultado.Erros.Select(e =>
+        {
+            var erro = ErroNaHora.De(role, contraparte, endpoint, e, quando);
+            var hora = Milissegundos(erro.Hora);
+            var comum = new JsonObject
+            {
+                ["trace_id"] = validacao["trace_id"]!.GetValue<string>(),
+                ["timestamp"] = validacao["timestamp"]!.GetValue<string>(),
+                ["hora"] = hora,
+                ["role"] = Codigos.De(role),
+                ["contraparte"] = contraparte,
+                ["endpoint"] = endpoint,
+                ["origem_regra"] = Codigos.De(e.Origem),
+                ["campo"] = e.Campo,
+                ["tipo_oficial"] = e.TipoOficial,
+            };
+            var amostra = (JsonObject)comum.DeepClone();
+            amostra["validado_em"] = validacao["validado_em"]!.GetValue<string>();
+            amostra["familia"] = validacao["familia"]!.GetValue<string>();
+            amostra["versao_api"] = validacao["versao_api"]!.GetValue<string>();
+            amostra["payload_mascarado"] = payload;
+            return new CandidataDoErro(erro, amostra, comum);
+        }).ToList();
     }
 
     private ResultadoDaValidacao Validar(JsonElement evento, Role role, string fapi)

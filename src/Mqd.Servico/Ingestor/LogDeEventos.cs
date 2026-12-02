@@ -87,15 +87,21 @@ public sealed partial class CriacaoDosTopicos(OpcoesDoMqd opcoes, ILogger<Criaca
         }
 
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = opcoes.Kafka.Servidores }).Build();
-        var topicos = new[] { opcoes.Kafka.TopicoDeRespostas, opcoes.Kafka.TopicoDePaginacoes }.Select(nome => new TopicSpecification
+        var kafka = opcoes.Kafka;
+        var topicos = new[]
         {
-            Name = nome,
-            NumPartitions = opcoes.Kafka.Particoes,
+            (kafka.TopicoDeRespostas, kafka.RetencaoEmDias),
+            (kafka.TopicoDePaginacoes, kafka.RetencaoEmDias),
+            (kafka.TopicoDoLogDeIngestao, kafka.RetencaoDoLogDeIngestaoEmDias),
+        }.Select(t => new TopicSpecification
+        {
+            Name = t.Item1,
+            NumPartitions = kafka.Particoes,
             ReplicationFactor = 1,
             Configs = new Dictionary<string, string>
             {
-                ["max.message.bytes"] = (opcoes.Kafka.MaxBytesDaMensagem + 64 * 1024).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["retention.ms"] = TimeSpan.FromDays(opcoes.Kafka.RetencaoEmDias).TotalMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["max.message.bytes"] = (kafka.MaxBytesDaMensagem + 64 * 1024).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["retention.ms"] = TimeSpan.FromDays(t.Item2).TotalMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
             },
         }).ToList();
         while (!stoppingToken.IsCancellationRequested)

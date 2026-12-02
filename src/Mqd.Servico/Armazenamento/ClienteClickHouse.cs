@@ -6,8 +6,14 @@ using System.Text.Json.Nodes;
 
 namespace Mqd.Servico.Armazenamento;
 
+/// <summary>A gravação de linhas em lote, um insert por tabela.</summary>
+public interface IGravadorDeLinhas
+{
+    Task Inserir(string tabela, IReadOnlyCollection<JsonObject> linhas, CancellationToken cancelamento);
+}
+
 /// <summary>O ClickHouse pela interface HTTP, como no Coletor: valores sempre como parâmetros, nunca na SQL.</summary>
-public sealed class ClienteClickHouse(HttpClient http, OpcoesDoMqd opcoes)
+public sealed class ClienteClickHouse(HttpClient http, OpcoesDoMqd opcoes) : IGravadorDeLinhas
 {
     public string Banco => opcoes.ClickHouse.Banco;
 

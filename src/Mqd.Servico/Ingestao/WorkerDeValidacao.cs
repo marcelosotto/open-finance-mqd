@@ -6,11 +6,12 @@ using Mqd.Servico.Armazenamento;
 namespace Mqd.Servico.Ingestao;
 
 /// <summary>
-/// O worker de validação (C2): lê <c>resposta.capturada</c> no grupo <c>mqd-validacao</c> em lote, valida, grava um
-/// insert por tabela e só então confirma o offset. Se a gravação falha, volta ao início do lote e tenta de novo (RNF04).
+/// O worker de validação (C2): lê os tópicos do MQD no grupo <c>mqd-validacao</c> em lote, entrega o lote à
+/// <see cref="GravacaoDoLote"/> e só então confirma o offset. Se a gravação falha, volta ao início do lote e tenta de
+/// novo (RNF04).
 /// </summary>
 public sealed partial class WorkerDeValidacao(
-    OpcoesDoMqd opcoes, ProcessadorDeLote processador, ProcessadorDePaginacoes paginacoes, ClienteClickHouse clickHouse, AplicacaoDasMigracoes migracoes, ILogger<WorkerDeValidacao> log) : BackgroundService
+    OpcoesDoMqd opcoes, GravacaoDoLote gravacao, AplicacaoDasMigracoes migracoes, ILogger<WorkerDeValidacao> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -25,7 +26,7 @@ public sealed partial class WorkerDeValidacao(
             MaxPartitionFetchBytes = opcoes.Kafka.MaxBytesDaMensagem + 64 * 1024,
             FetchMaxBytes = Math.Max(52_428_800, opcoes.Kafka.MaxBytesDaMensagem * 2),
         }).Build();
-        consumidor.Subscribe([opcoes.Kafka.TopicoDeRespostas, opcoes.Kafka.TopicoDePaginacoes]);
+        consumidor.Subscribe([opcoes.Kafka.TopicoDeRespostas, opcoes.Kafka.TopicoDePaginacoes, opcoes.Kafka.TopicoDoLogDeIngestao]);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -39,16 +40,9 @@ public sealed partial class WorkerDeValidacao(
                 try
                 {
                     var mensagens = lote.Select(m => new MensagemDoLog(m.Topic, m.Partition.Value, m.Offset.Value, m.Message.Value)).ToList();
-                    var linhas = processador.Processar(mensagens.Where(m => m.Topico == opcoes.Kafka.TopicoDeRespostas));
-                    await clickHouse.Inserir("validacoes", linhas.Validacoes.ToList(), stoppingToken).ConfigureAwait(false);
-                    await clickHouse.Inserir("erros_validacao", linhas.Erros.ToList(), stoppingToken).ConfigureAwait(false);
-
-                    // Depois das páginas do mesmo lote, para achar a primeira página já gravada (UC04).
-                    var entrePaginas = await paginacoes.Processar(mensagens.Where(m => m.Topico == opcoes.Kafka.TopicoDePaginacoes), stoppingToken).ConfigureAwait(false);
-                    await clickHouse.Inserir("validacoes", entrePaginas.Validacoes.ToList(), stoppingToken).ConfigureAwait(false);
-                    await clickHouse.Inserir("erros_validacao", entrePaginas.Erros.ToList(), stoppingToken).ConfigureAwait(false);
+                    var resumo = await gravacao.Gravar(mensagens, stoppingToken).ConfigureAwait(false);
                     consumidor.Commit(lote.GroupBy(m => m.TopicPartition).Select(g => new TopicPartitionOffset(g.Key, g.Max(m => m.Offset.Value) + 1)));
-                    LogLote(log, lote.Count, linhas.Erros.Count + entrePaginas.Erros.Count, linhas.Malformados + entrePaginas.Malformados);
+                    LogLote(log, resumo.Respostas, resumo.Erros, resumo.Malformados, resumo.Repetidos, resumo.Amostras);
                 }
                 catch (Exception erro) when (erro is HttpRequestException or ClickHouseException or KafkaException or TaskCanceledException && !stoppingToken.IsCancellationRequested)
                 {
@@ -93,8 +87,8 @@ public sealed partial class WorkerDeValidacao(
         return lote;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Lote gravado: {Respostas} respostas, {Erros} linhas de erro, {Malformados} eventos malformados pulados")]
-    private static partial void LogLote(ILogger logger, int respostas, int erros, int malformados);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Lote gravado: {Respostas} respostas, {Erros} linhas de erro, {Malformados} malformados pulados, {Repetidos} repetidos descartados, {Amostras} amostras")]
+    private static partial void LogLote(ILogger logger, int respostas, int erros, int malformados, int repetidos, int amostras);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Gravação do lote falhou, o lote volta ao início: {Motivo}")]
     private static partial void LogFalha(ILogger logger, string motivo);

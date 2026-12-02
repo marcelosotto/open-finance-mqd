@@ -5,8 +5,8 @@ using Reqnroll;
 namespace Mqd.Testes.Aceitacao.Passos;
 
 /// <summary>
-/// Passos de ingestao.feature (spec 003), com o ingestor de verdade e o log em memória. A deduplicação por
-/// <c>eventId</c> e o contador de repetidos são da spec 005.
+/// Passos de ingestao.feature (specs 003 e 005), com o ingestor de verdade e o log em memória. A deduplicação por
+/// <c>eventId</c> usa a gravação do lote do worker, com o estado em memória no lugar do Redis.
 /// </summary>
 [Binding]
 public sealed class IngestaoPassos : IDisposable
@@ -19,6 +19,7 @@ public sealed class IngestaoPassos : IDisposable
 
     public void Dispose()
     {
+        _metricas.Dispose();
         _resposta?.Dispose();
         _fabrica.Dispose();
     }
@@ -118,15 +119,33 @@ public sealed class IngestaoPassos : IDisposable
         Assert.True(_resposta!.Headers.Contains(cabecalho));
     }
 
-    private const string MotivoDaDeduplicacao = "Adiado: a deduplicação por eventId no Redis e o contador de repetidos são da spec 005 (spec 003, Assumptions).";
+    private readonly Mqd.Servico.Estado.EstadoEmMemoria _estado = new();
+    private readonly GravadorEmMemoria _gravador = new();
+    private readonly Mqd.Servico.Ingestao.MetricasDoWorker _metricas = new();
+    private JsonObject? _repetido;
+    private long _repetidosAntes;
 
     [Given("que o evento {string} já foi validado")]
-    public static void AdiadoComValor(string eventId) => Assert.Skip($"{MotivoDaDeduplicacao} ({eventId})");
+    public async Task DadoQueOEventoJaFoiValidado(string eventId)
+    {
+        _repetido = EventosDeTeste.Resposta();
+        _repetido["eventId"] = eventId;
+        await Worker().Gravar([InstanciaDoWorker.Mensagem(_repetido)], CancellationToken.None);
+        Assert.Single(_gravador.Linhas("validacoes"));
+        _repetidosAntes = _metricas.Repetidos;
+    }
 
     [When("o mesmo evento chega de novo")]
+    public async Task QuandoOMesmoEventoChegaDeNovo() =>
+        await Worker().Gravar([InstanciaDoWorker.Mensagem(_repetido!)], CancellationToken.None);
+
     [Then("ele não deve gerar novo resultado")]
+    public void EntaoNaoGeraNovoResultado() => Assert.Single(_gravador.Linhas("validacoes"));
+
     [Then("o contador de eventos repetidos deve aumentar em {int}")]
-    public static void Adiado() => Assert.Skip(MotivoDaDeduplicacao);
+    public void EntaoOContadorAumenta(int quantidade) => Assert.Equal(_repetidosAntes + quantidade, _metricas.Repetidos);
+
+    private Mqd.Servico.Ingestao.GravacaoDoLote Worker() => InstanciaDoWorker.Criar(_estado, _gravador, _metricas);
 
     private async Task Enviar(bool comToken)
     {

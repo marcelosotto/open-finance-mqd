@@ -24,6 +24,13 @@ public static class Problemas
         return Results.Problem(detalhe, contexto.Request.Path, status, titulo, $"urn:mqd:{tipo}", extensoes);
     }
 
+    /// <summary>O nome do produtor cuja credencial veio no <c>Authorization: Bearer</c>, ou nulo.</summary>
+    public static string? Produtor(HttpRequest pedido, IReadOnlyDictionary<string, string> produtores)
+    {
+        ArgumentNullException.ThrowIfNull(produtores);
+        return produtores.FirstOrDefault(p => Autenticado(pedido, p.Value)).Key;
+    }
+
     /// <summary>Confere o <c>Authorization: Bearer</c> em tempo constante.</summary>
     public static bool Autenticado(HttpRequest pedido, string token)
     {

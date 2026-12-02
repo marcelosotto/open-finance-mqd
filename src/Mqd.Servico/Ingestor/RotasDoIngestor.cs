@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,8 +17,9 @@ public sealed record Recusa(int Index, string Reason);
 public sealed record RespostaDoIngestor(IReadOnlyList<Recusa>? Rejected);
 
 /// <summary>
-/// <c>POST /ingestao/v1/{eventType}</c> (UC01, ADR-003): autentica, confere só o envelope de cada evento, grava os aceitos
-/// no tópico do tipo e responde 202 depois da confirmação do log, com as recusas por posição.
+/// <c>POST /ingestao/v1/{eventType}</c> (UC01, ADR-003): autentica o produtor, aplica a taxa dele (429), confere só o
+/// envelope de cada evento, grava os aceitos no tópico do tipo e um registro de metadados por evento no log de ingestão,
+/// e responde 202 depois da confirmação dos dois, com as recusas por posição.
 /// </summary>
 public static class RotasDoIngestor
 {
@@ -33,9 +36,9 @@ public static class RotasDoIngestor
         rotas.MapPost("/ingestao/v1/{eventType}", Receber);
     }
 
-    private static async Task<IResult> Receber(string eventType, HttpContext contexto, OpcoesDoMqd opcoes, ILogDeEventos log)
+    private static async Task<IResult> Receber(string eventType, HttpContext contexto, OpcoesDoMqd opcoes, ILogDeEventos log, LimiteDeTaxa taxa, TimeProvider tempo)
     {
-        if (!Problemas.Autenticado(contexto.Request, opcoes.TokenDeServico))
+        if (Problemas.Produtor(contexto.Request, opcoes.Ingestor.ProdutoresOuPadrao(opcoes.TokenDeServico)) is not { } produtor)
         {
             return Problemas.Criar(contexto, StatusCodes.Status401Unauthorized, "sem-credencial", "Sem credencial");
         }
@@ -79,6 +82,14 @@ public static class RotasDoIngestor
                 return Problemas.Criar(contexto, StatusCodes.Status413PayloadTooLarge, "lote-grande", "Lote acima de 5.000 eventos");
             }
 
+            if (taxa.Consumir(produtor, lote.GetArrayLength()) is { } espera)
+            {
+                contexto.Response.Headers.RetryAfter = espera.ToString(CultureInfo.InvariantCulture);
+                return Problemas.Criar(contexto, StatusCodes.Status429TooManyRequests, "taxa-excedida", "Taxa do produtor excedida", "Nenhum evento foi aceito; tente de novo depois do Retry-After.");
+            }
+
+            var recebidoEm = tempo.GetUtcNow();
+            var loteId = Guid.NewGuid().ToString();
             var recusas = new List<Recusa>();
             var aceitos = new List<EventoParaOLog>();
             var posicao = 0;
@@ -96,23 +107,54 @@ public static class RotasDoIngestor
                 posicao++;
             }
 
-            if (aceitos.Count > 0)
+            try
             {
-                try
+                if (aceitos.Count > 0)
                 {
                     var grandes = await log.Gravar(opcoes.Kafka.Topico(eventType), aceitos, contexto.RequestAborted).ConfigureAwait(false);
                     recusas.AddRange(grandes.Select(p => new Recusa(p, MotivoDoCorpoGrande)));
                 }
-                catch (LogIndisponivelException)
-                {
-                    contexto.Response.Headers.RetryAfter = "5";
-                    return Problemas.Criar(contexto, StatusCodes.Status503ServiceUnavailable, "log-indisponivel", "Log indisponível", "Nenhum evento foi aceito; tente de novo.");
-                }
+
+                var registros = Registros(lote, eventType, produtor, loteId, recebidoEm, recusas);
+                await log.Gravar(opcoes.Kafka.TopicoDoLogDeIngestao, registros, contexto.RequestAborted).ConfigureAwait(false);
+            }
+            catch (LogIndisponivelException)
+            {
+                contexto.Response.Headers.RetryAfter = "5";
+                return Problemas.Criar(contexto, StatusCodes.Status503ServiceUnavailable, "log-indisponivel", "Log indisponível", "Nenhum evento foi aceito; tente de novo.");
             }
 
             return Results.Json(new RespostaDoIngestor(recusas.Count == 0 ? null : recusas.OrderBy(r => r.Index).ToList()), statusCode: StatusCodes.Status202Accepted);
         }
     }
+
+    /// <summary>Um registro de metadados por evento recebido, no formato da tabela <c>log_ingestao</c>, sem o corpo (RN44).</summary>
+    private static List<EventoParaOLog> Registros(JsonElement lote, string eventType, string produtor, string loteId, DateTimeOffset recebidoEm, List<Recusa> recusas)
+    {
+        var motivos = recusas.ToDictionary(r => r.Index, r => r.Reason);
+        var recebido = recebidoEm.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        return lote.EnumerateArray().Select((evento, posicao) =>
+        {
+            var motivo = motivos.GetValueOrDefault(posicao);
+            var registro = new JsonObject
+            {
+                ["recebido_em"] = recebido,
+                ["lote_id"] = loteId,
+                ["producer"] = Texto(evento, "producer"),
+                ["produtor"] = produtor,
+                ["event_type"] = eventType,
+                ["posicao"] = posicao,
+                ["event_id"] = Texto(evento, "eventId"),
+                ["aceito"] = motivo is null ? 1 : 0,
+                ["motivo"] = motivo ?? "",
+                ["bytes"] = Encoding.UTF8.GetByteCount(evento.GetRawText()),
+            };
+            return new EventoParaOLog(posicao, produtor, Encoding.UTF8.GetBytes(registro.ToJsonString()));
+        }).ToList();
+    }
+
+    private static string Texto(JsonElement evento, string campo) =>
+        evento.ValueKind == JsonValueKind.Object && evento.TryGetProperty(campo, out var valor) && valor.ValueKind == JsonValueKind.String ? valor.GetString()! : "";
 
     private static async Task<byte[]?> Ler(HttpRequest pedido, CancellationToken cancelamento)
     {

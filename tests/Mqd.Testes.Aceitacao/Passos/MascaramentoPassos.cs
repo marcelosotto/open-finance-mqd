@@ -10,8 +10,9 @@ using Reqnroll;
 namespace Mqd.Testes.Aceitacao.Passos;
 
 /// <summary>
-/// Passos de mascaramento.feature (spec 002). A busca do documento cobre o resultado da validação; a
-/// gravação, os logs e os alertas entram nas specs que os criam. A cota de amostras é da spec 005.
+/// Passos de mascaramento.feature (specs 002 e 005). A busca do documento cobre o resultado da validação e as linhas
+/// gravadas pelo worker (resultados, erros, amostras e interações); os alertas entram na spec 006. A cota de amostras usa
+/// duas instâncias da gravação do lote com o mesmo estado, no lugar do Redis.
 /// </summary>
 [Binding]
 public sealed class MascaramentoPassos
@@ -51,7 +52,7 @@ public sealed class MascaramentoPassos
     }
 
     [When("ela é validada e gravada")]
-    public void QuandoEValidada()
+    public async Task QuandoEValidada()
     {
         var bytes = Encoding.UTF8.GetBytes(_corpo!.ToJsonString());
         var resultado = new ValidadorDeResposta(FormatoDaRegua.Embutida(), ConfiguracaoDaValidacao.Padrao, TimeProvider.System).Validar(new RespostaCapturada
@@ -64,7 +65,13 @@ public sealed class MascaramentoPassos
             BodyBytes = bytes.Length,
         });
         Assert.Equal(Resultado.Invalid, resultado.Resultado);
-        _saidas = JsonSerializer.Serialize(resultado);
+
+        var gravador = new GravadorEmMemoria();
+        using var metricas = new Mqd.Servico.Ingestao.MetricasDoWorker();
+        var evento = EventosDeTeste.Resposta(_corpo, role: "SERVER", endpoint: Identificacoes);
+        await InstanciaDoWorker.Criar(new Mqd.Servico.Estado.EstadoEmMemoria(), gravador, metricas).Gravar([InstanciaDoWorker.Mensagem(evento)], CancellationToken.None);
+        Assert.NotEmpty(gravador.Linhas("amostras"));
+        _saidas = JsonSerializer.Serialize(resultado) + JsonSerializer.Serialize(gravador.Tabelas);
     }
 
     [Then("{string} não deve aparecer em resultados, erros, amostras, logs nem alertas")]
@@ -81,15 +88,34 @@ public sealed class MascaramentoPassos
     [Then("a mudança deve ser recusada")]
     public void EntaoAMudancaERecusada() => Assert.IsType<ArgumentException>(_recusa);
 
-    private const string MotivoDaCota = "Adiado: a cota de amostras por erro e hora no ambiente é da spec 005 (spec 002, Assumptions).";
+    private int _limite;
+    private int _instancias = 1;
+    private GravadorEmMemoria? _gravadorDaCota;
 
     [Given("o limite de {int} amostras por erro")]
-    [When("{int} respostas têm o mesmo erro na mesma hora")]
-    [Then("devem existir {int} amostras desse erro nessa hora")]
-    public static void AdiadoComNumero(int numero) => Assert.Skip($"{MotivoDaCota} ({numero})");
+    public void DadoOLimite(int limite) => _limite = limite;
 
     [Given("duas instâncias do validador")]
-    public static void Adiado() => Assert.Skip(MotivoDaCota);
+    public void DadoDuasInstancias() => _instancias = 2;
+
+    [When("{int} respostas têm o mesmo erro na mesma hora")]
+    public async Task QuandoRespostasTemOMesmoErro(int respostas)
+    {
+        var estado = new Mqd.Servico.Estado.EstadoEmMemoria();
+        _gravadorDaCota = new GravadorEmMemoria();
+        using var metricas = new Mqd.Servico.Ingestao.MetricasDoWorker();
+        var instancias = Enumerable.Range(0, _instancias).Select(_ => InstanciaDoWorker.Criar(estado, _gravadorDaCota, metricas, _limite)).ToList();
+        await Task.WhenAll(Enumerable.Range(0, respostas).Select(i =>
+        {
+            var evento = EventosDeTeste.Resposta(EventosDeTeste.CorpoComAmountInvalido());
+            evento["timestamp"] = "2026-12-02T14:20:00.000Z";
+            return instancias[i % instancias.Count].Gravar([InstanciaDoWorker.Mensagem(evento)], CancellationToken.None);
+        }));
+    }
+
+    [Then("devem existir {int} amostras desse erro nessa hora")]
+    public void EntaoDevemExistirAmostras(int amostras) =>
+        Assert.Equal(amostras, _gravadorDaCota!.Linhas("amostras").Count(a => a["hora"]!.GetValue<string>() == "2026-12-02 14:00:00.000"));
 
     private static void Trocar(JsonNode no, string atributo, string valor)
     {

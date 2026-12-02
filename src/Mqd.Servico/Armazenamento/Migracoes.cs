@@ -13,7 +13,7 @@ public sealed record Migracao(int Versao, string Nome, string Sql);
 /// </summary>
 public static class Migracoes
 {
-    public static IReadOnlyList<Migracao> Todas(string banco, int retencaoEmDias) =>
+    public static IReadOnlyList<Migracao> Todas(string banco, int retencaoEmDias, int retencaoDasAmostrasEmDias = 7, int retencaoDoLogDeIngestaoEmDias = 30) =>
     [
         new(1, "validacoes", string.Create(CultureInfo.InvariantCulture, $"""
             CREATE TABLE {banco}.validacoes
@@ -82,11 +82,71 @@ public static class Migracoes
             TTL toDateTime(timestamp) + INTERVAL {retencaoEmDias} DAY
             """)),
         new(3, "erros_paginacao", $"ALTER TABLE {banco}.validacoes ADD COLUMN erros_paginacao UInt32 DEFAULT 0 AFTER erros_cabecalho"),
+        new(4, "amostras", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.amostras
+            (
+                trace_id String,
+                validado_em DateTime64(3, 'UTC'),
+                timestamp DateTime64(3, 'UTC'),
+                hora DateTime('UTC'),
+                role LowCardinality(String),
+                contraparte String,
+                familia LowCardinality(String),
+                endpoint LowCardinality(String),
+                versao_api LowCardinality(String),
+                origem_regra LowCardinality(String),
+                campo String,
+                tipo_oficial LowCardinality(String),
+                payload_mascarado String
+            )
+            ENGINE = ReplacingMergeTree(validado_em)
+            PARTITION BY toYYYYMM(timestamp)
+            ORDER BY (role, contraparte, endpoint, campo, tipo_oficial, origem_regra, trace_id)
+            TTL toDateTime(timestamp) + INTERVAL {retencaoDasAmostrasEmDias} DAY
+            """)),
+        new(5, "xfapi_por_erro", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.xfapi_por_erro
+            (
+                hora DateTime('UTC'),
+                timestamp DateTime64(3, 'UTC'),
+                role LowCardinality(String),
+                contraparte String,
+                endpoint LowCardinality(String),
+                origem_regra LowCardinality(String),
+                campo String,
+                tipo_oficial LowCardinality(String),
+                trace_id String
+            )
+            ENGINE = ReplacingMergeTree
+            PARTITION BY toYYYYMM(hora)
+            ORDER BY (role, contraparte, endpoint, origem_regra, campo, tipo_oficial, hora, trace_id)
+            TTL hora + INTERVAL {retencaoEmDias} DAY
+            """)),
+        new(6, "log_ingestao", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.log_ingestao
+            (
+                recebido_em DateTime64(3, 'UTC'),
+                lote_id String,
+                producer String,
+                produtor LowCardinality(String),
+                event_type LowCardinality(String),
+                posicao UInt32,
+                event_id String,
+                aceito UInt8,
+                motivo String,
+                bytes UInt64
+            )
+            ENGINE = MergeTree
+            PARTITION BY toYYYYMM(recebido_em)
+            ORDER BY (recebido_em, produtor)
+            TTL toDateTime(recebido_em) + INTERVAL {retencaoDoLogDeIngestaoEmDias} DAY
+            """)),
     ];
 
-    public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, int retencaoEmDias, CancellationToken cancelamento)
+    public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, OpcoesDoClickHouse retencao, CancellationToken cancelamento)
     {
         ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(retencao);
         var banco = cliente.Banco;
         await cliente.Executar($"CREATE DATABASE IF NOT EXISTS {banco}", cancelamento).ConfigureAwait(false);
         await cliente.Executar(
@@ -95,7 +155,7 @@ public static class Migracoes
         var aplicadas = (await cliente.Consultar($"SELECT versao FROM {banco}.migracoes", new Dictionary<string, string>(), cancelamento).ConfigureAwait(false))
             .Select(l => (int)ClienteClickHouse.Inteiro(l["versao"])).ToHashSet();
         var novas = new List<int>();
-        foreach (var migracao in Todas(banco, retencaoEmDias).Where(m => !aplicadas.Contains(m.Versao)).OrderBy(m => m.Versao))
+        foreach (var migracao in Todas(banco, retencao.RetencaoEmDias, retencao.RetencaoDasAmostrasEmDias, retencao.RetencaoDoLogDeIngestaoEmDias).Where(m => !aplicadas.Contains(m.Versao)).OrderBy(m => m.Versao))
         {
             await cliente.Executar(migracao.Sql, cancelamento).ConfigureAwait(false);
             await cliente.Inserir("migracoes", [new() { ["versao"] = migracao.Versao, ["nome"] = migracao.Nome }], cancelamento).ConfigureAwait(false);
@@ -120,7 +180,7 @@ public sealed partial class AplicacaoDasMigracoes(ClienteClickHouse cliente, Opc
         {
             try
             {
-                var novas = await Migracoes.Aplicar(cliente, opcoes.ClickHouse.RetencaoEmDias, stoppingToken).ConfigureAwait(false);
+                var novas = await Migracoes.Aplicar(cliente, opcoes.ClickHouse, stoppingToken).ConfigureAwait(false);
                 LogAplicadas(log, novas.Count);
                 _pronto.TrySetResult();
                 return;

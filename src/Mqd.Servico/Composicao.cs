@@ -7,6 +7,7 @@ using Mqd.Dominio.Validacao;
 using Mqd.Regua.Geracao;
 using Mqd.Servico.Api;
 using Mqd.Servico.Armazenamento;
+using Mqd.Servico.Estado;
 using Mqd.Servico.Ingestao;
 using Mqd.Servico.Ingestor;
 using Mqd.Validacao;
@@ -29,11 +30,13 @@ public static class Composicao
         {
             servicos.TryAddSingleton<ILogDeEventos, LogKafka>();
             servicos.AddHostedService<CriacaoDosTopicos>();
+            servicos.AddSingleton(sp => new Dominio.Ingestao.LimiteDeTaxa(opcoes.Ingestor.EventosPorSegundo, opcoes.Ingestor.Rajada, sp.GetRequiredService<TimeProvider>()));
         }
 
         if (opcoes.Tem("worker") || opcoes.Tem("api"))
         {
             servicos.AddHttpClient<ClienteClickHouse>(c => c.Timeout = TimeSpan.FromSeconds(30));
+            servicos.TryAddSingleton<IGravadorDeLinhas>(sp => sp.GetRequiredService<ClienteClickHouse>());
         }
 
         if (opcoes.Tem("worker"))
@@ -48,6 +51,9 @@ public static class Composicao
             servicos.AddSingleton(sp => new ProcessadorDeLote(regua, regua.CommitDasSpecs, sp.GetRequiredService<ValidadorDeResposta>(), opcoes, sp.GetRequiredService<TimeProvider>()));
             servicos.AddSingleton<ILeituraDaPrimeiraPagina, LeituraDaPrimeiraPagina>();
             servicos.AddSingleton(sp => new ProcessadorDePaginacoes(regua, sp.GetRequiredService<ILeituraDaPrimeiraPagina>(), sp.GetRequiredService<TimeProvider>()));
+            AdicionarEstado(servicos, opcoes);
+            servicos.AddSingleton<MetricasDoWorker>();
+            servicos.AddSingleton<GravacaoDoLote>();
             servicos.AddHostedService<WorkerDeValidacao>();
         }
 
@@ -57,6 +63,28 @@ public static class Composicao
         }
 
         return opcoes;
+    }
+
+    /// <summary>A idempotência e a cota no Redis (ADR-004); sem conexão, na memória da instância, com aviso.</summary>
+    private static void AdicionarEstado(IServiceCollection servicos, OpcoesDoMqd opcoes)
+    {
+        if (opcoes.Redis.Conexao.Length == 0)
+        {
+            servicos.TryAddSingleton<EstadoEmMemoria>();
+        }
+        else
+        {
+            servicos.TryAddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ =>
+            {
+                var configuracao = StackExchange.Redis.ConfigurationOptions.Parse(opcoes.Redis.Conexao);
+                configuracao.AbortOnConnectFail = false;
+                return StackExchange.Redis.ConnectionMultiplexer.Connect(configuracao);
+            });
+            servicos.TryAddSingleton<EstadoNoRedis>();
+        }
+
+        servicos.TryAddSingleton<IDeduplicacao>(sp => (IDeduplicacao?)sp.GetService<EstadoNoRedis>() ?? sp.GetRequiredService<EstadoEmMemoria>());
+        servicos.TryAddSingleton<ICotaPorHora>(sp => (ICotaPorHora?)sp.GetService<EstadoNoRedis>() ?? sp.GetRequiredService<EstadoEmMemoria>());
     }
 
     public static void Mapear(WebApplication app, OpcoesDoMqd opcoes)
