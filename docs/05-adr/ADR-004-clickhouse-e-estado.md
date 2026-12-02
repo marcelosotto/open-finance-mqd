@@ -1,6 +1,6 @@
 # ADR-004: ClickHouse para resultados e banco de estado para o resto
 
-**Status:** Proposto. Revisado em 23/11/2026: ClickHouse gerenciado em BYOC e MongoDB confirmados ([PA05](../01-requisitos/perguntas.md#pa05)). Falta o time de infraestrutura confirmar o Redis e onde tudo roda ([PA12](../01-requisitos/perguntas.md#pa12)).
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia. Revisado em 23/11/2026: ClickHouse gerenciado em BYOC e MongoDB confirmados ([PA05](../01-requisitos/perguntas.md#pa05)). Falta o time de infraestrutura confirmar o Redis e onde tudo roda ([PA12](../01-requisitos/perguntas.md#pa12)).
 **Data:** 2026-11-22
 
 ## Contexto

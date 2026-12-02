@@ -1,6 +1,6 @@
 # ADR-002: Régua gerada das specs oficiais, fixadas por commit
 
-**Status:** Proposto
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia
 **Data:** 2026-11-22
 
 ## Contexto

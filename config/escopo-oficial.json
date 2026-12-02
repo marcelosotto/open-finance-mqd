@@ -1,0 +1,22 @@
+{
+  "fonte": "F12: tabela de endpoints validados pelo MQD oficial (docs/00-visao-geral/referencias.md#f12). Recorte por família de RN07, até a conferência humana da tabela.",
+  "capturadoEm": "2026-12-01",
+  "familias": [
+    "consents",
+    "resources",
+    "customers",
+    "accounts",
+    "credit-cards-accounts",
+    "loans",
+    "financings",
+    "unarranged-accounts-overdraft",
+    "invoice-financings",
+    "bank-fixed-incomes",
+    "credit-fixed-incomes",
+    "variable-incomes",
+    "treasure-titles",
+    "funds",
+    "exchanges"
+  ],
+  "foraDoEscopo": []
+}

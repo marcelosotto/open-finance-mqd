@@ -1,6 +1,6 @@
 # ADR-006: Máscara antes de gravar
 
-**Status:** Proposto (depende de [PA04](../01-requisitos/perguntas.md#pa04))
+**Status:** Aceito em 01/12/2026 pelo staff de engenharia (depende de [PA04](../01-requisitos/perguntas.md#pa04))
 **Data:** 2026-11-22
 
 ## Contexto

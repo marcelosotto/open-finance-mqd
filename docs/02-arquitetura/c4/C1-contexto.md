@@ -35,6 +35,8 @@ flowchart TB
   mqd --> obs
 ```
 
+<!-- svg: 02-arquitetura--c4--C1-contexto--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C1-contexto--1.svg)</sub>
+
 | Relação | Observação |
 |---|---|
 | Biblioteca de captura → Validador MQD | Contrato em [contrato de entrada](../../01-requisitos/contrato-de-entrada.md), pendente de alinhamento com o Coletor. Ingestor próprio ([ADR-003](../../05-adr/ADR-003-ingestao.md)) |

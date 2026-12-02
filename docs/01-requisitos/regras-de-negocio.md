@@ -59,7 +59,7 @@ Relacionados: [casos de uso](casos-de-uso/README.md) · [requisitos](requisitos.
 ## Regras entre páginas
 | ID | Regra | Origem |
 |---|---|---|
-| <a id="rn35"></a>RN35 | Quando `meta.totalRecords` difere da soma dos registros entregues em todas as páginas da consulta, há erro `business` em `meta.totalRecords`. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
+| <a id="rn35"></a>RN35 | Quando `meta.totalRecords` difere do total dos registros entregues em todas as páginas da consulta, há erro `business` em `meta.totalRecords`. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
 | <a id="rn36"></a>RN36 | O mesmo `transactionId` em mais de uma página da mesma consulta é erro `business` em `data.transactionId`. Cada página a mais com o id conta uma ocorrência. | Desvio [ADR-005](../05-adr/ADR-005-paridade-e-regras-extras.md) |
 | <a id="rn37"></a>RN37 | Os erros entre páginas ficam no `trace_id` da **primeira** página. Se a paginação foi abortada, nada é avaliado: a biblioteca de captura não envia `paginacao.concluida`. | Produto |
 

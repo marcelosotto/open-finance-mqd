@@ -58,6 +58,8 @@ flowchart LR
   C --> UC05 & UC09 & UC10 & UC13
 ```
 
+<!-- svg: 01-requisitos--casos-de-uso--README--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/01-requisitos--casos-de-uso--README--1.svg)</sub>
+
 ## Status dos casos de uso
 | Status | Significado |
 |---|---|
@@ -130,7 +132,7 @@ Todos começam como **Rascunho**.
 - **Objetivo:** achar erros que só aparecem olhando todas as páginas da consulta.
 - **Fluxo principal:**
   1. Chega `paginacao.concluida`.
-  2. O MQD soma os registros entregues e compara com `meta.totalRecords`.
+  2. O MQD totaliza os registros entregues e compara com `meta.totalRecords`.
   3. Procura `transactionId` repetido entre páginas.
   4. Grava os erros no `trace_id` da primeira página.
 - **Exceções:** paginação abortada não chega ao MQD ([RN37](../regras-de-negocio.md#rn37)).

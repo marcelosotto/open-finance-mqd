@@ -142,6 +142,8 @@ classDiagram
   ResultadoDaValidacao "1" *-- "*" ErroDeQualidade
 ```
 
+<!-- svg: 02-arquitetura--c4--C4-codigo--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--1.svg)</sub>
+
 | Classe | Regras que implementa |
 |---|---|
 | `ConversorOpenApi` | [RN01](../../01-requisitos/regras-de-negocio.md#rn01) a [RN05](../../01-requisitos/regras-de-negocio.md#rn05) |
@@ -181,6 +183,8 @@ classDiagram
   IRegraEntrePaginas <|.. RegraTransactionIdRepetido
   IRegraEntrePaginas ..> EventoPaginacao
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--2.svg)</sub>
 
 Implementam [RN35](../../01-requisitos/regras-de-negocio.md#rn35) a [RN37](../../01-requisitos/regras-de-negocio.md#rn37).
 
@@ -223,6 +227,8 @@ classDiagram
   ILogDeEventos <|.. LogKafka
   IGravadorDeResultados <|.. GravadorClickHouse
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--3.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--3.svg)</sub>
 
 - `Confirmar` só roda depois de `GravarAsync` dar certo. Se cair entre os dois, o lote é relido, e o deduplicador e a chave da tabela evitam duplicar ([RNF04](../../01-requisitos/requisitos.md#rnf04)).
 - O reprocessamento usa o mesmo `ConsumidorEmLote`, com um grupo de consumo próprio, uma posição inicial por data e a régua escolhida no lugar de `IReguaAtiva` ([RN76](../../01-requisitos/regras-de-negocio.md#rn76)).
@@ -278,6 +284,8 @@ classDiagram
   AvaliadorDeGatilhos ..> Alerta
   AvaliadorDeGatilhos --> CalculadoraDeIndicadores
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--4.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--4.svg)</sub>
 
 | Classe | Regras |
 |---|---|

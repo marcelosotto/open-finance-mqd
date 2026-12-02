@@ -31,9 +31,11 @@ sequenceDiagram
       O->>A: Reprocessar o período (dentro da retenção)
       A->>V: Reprocessamento
       V->>L: Relê
-      V->>CH: Resultados novos; antigos marcados substituídos
+      V->>CH: Resultados novos, e os antigos marcados como substituídos
     end
   end
 ```
+
+<!-- svg: 03-design--sequencia--03-troca-de-regua--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--03-troca-de-regua--1.svg)</sub>
 
 Reprocessar não gera alerta ([RN77](../../01-requisitos/regras-de-negocio.md#rn77)). O período fora da retenção do log é recusado ([RN76](../../01-requisitos/regras-de-negocio.md#rn76)).

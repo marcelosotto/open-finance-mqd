@@ -50,4 +50,6 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--01-validacao-de-resposta--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--01-validacao-de-resposta--1.svg)</sub>
+
 A biblioteca recebe 202 antes de qualquer validação ([RN11](../../01-requisitos/regras-de-negocio.md#rn11)). Se o worker de validação cair entre a gravação e a confirmação, o lote é relido, e a idempotência evita duplicar ([RNF04](../../01-requisitos/requisitos.md#rnf04)).

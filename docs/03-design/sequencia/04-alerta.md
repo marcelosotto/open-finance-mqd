@@ -27,12 +27,14 @@ sequenceDiagram
         end
       end
       opt Condição normal
-        AV->>E: Conta janela normal; na segunda, encerra
+        AV->>E: Conta janela normal e, na segunda, encerra
       end
     end
   end
   R->>E: Reconhece (pela API)
   R->>CH: Investiga pelo interaction id (UC08)
 ```
+
+<!-- svg: 03-design--sequencia--04-alerta--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--04-alerta--1.svg)</sub>
 
 Gatilhos e regras: [RN65](../../01-requisitos/regras-de-negocio.md#rn65) a [RN69](../../01-requisitos/regras-de-negocio.md#rn69). O alerta informativo fica só no painel.

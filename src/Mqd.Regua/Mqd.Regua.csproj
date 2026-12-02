@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Mqd.Dominio\Mqd.Dominio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Recursos\regua.json" LogicalName="regua.json" Condition="Exists('Recursos\regua.json')" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mqd.Testes.Unidade" />
+    <InternalsVisibleTo Include="Mqd.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="Mqd.Testes.Arquitetura" />
+    <InternalsVisibleTo Include="Mqd.Ferramentas" />
+  </ItemGroup>
+</Project>

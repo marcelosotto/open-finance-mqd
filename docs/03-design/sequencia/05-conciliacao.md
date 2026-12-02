@@ -32,4 +32,6 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--05-conciliacao--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--05-conciliacao--1.svg)</sub>
+
 Regras: [RN70](../../01-requisitos/regras-de-negocio.md#rn70) a [RN72](../../01-requisitos/regras-de-negocio.md#rn72). O formato do arquivo depende de [PA02](../../01-requisitos/perguntas.md#pa02).

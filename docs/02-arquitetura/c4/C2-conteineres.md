@@ -48,6 +48,8 @@ flowchart TB
   specs -.->|"Empacotadas na imagem"| val
 ```
 
+<!-- svg: 02-arquitetura--c4--C2-conteineres--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C2-conteineres--1.svg)</sub>
+
 | Contêiner | Por quê |
 |---|---|
 | Ingestor | O contrato é o endpoint, não o broker. Cada módulo tem o seu, e o corpo só existe no Validador MQD ([ADR-003](../../05-adr/ADR-003-ingestao.md)) |

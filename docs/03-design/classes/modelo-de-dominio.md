@@ -137,6 +137,8 @@ classDiagram
   Reprocessamento "*" --> "1" Regua
 ```
 
+<!-- svg: 03-design--classes--modelo-de-dominio--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--1.svg)</sub>
+
 **Agregados:**
 - `Regua`, com os seus schemas.
 - `Resposta`, com os erros e a amostra. Imutável depois de gravada, e só substituída por reprocessamento.
@@ -160,6 +162,8 @@ stateDiagram-v2
   not_validated --> substituida : reprocessamento
   substituida --> [*]
 ```
+
+<!-- svg: 03-design--classes--modelo-de-dominio--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--2.svg)</sub>
 O resultado não muda depois de gravado. O reprocessamento grava um resultado novo e marca o antigo como substituído ([RN76](../../01-requisitos/regras-de-negocio.md#rn76)).
 
 ### Ciclo de vida do erro
@@ -172,6 +176,8 @@ stateDiagram-v2
   resolvido --> reaberto : nova ocorrência
   reaberto --> resolvido : sem ocorrência por 24 h, com tráfego
 ```
+
+<!-- svg: 03-design--classes--modelo-de-dominio--3.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--3.svg)</sub>
 Ficar sem tráfego não muda o estado ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
 
 ### Alerta
@@ -184,6 +190,8 @@ stateDiagram-v2
   reconhecido --> encerrado : 2 janelas normais
   encerrado --> [*]
 ```
+
+<!-- svg: 03-design--classes--modelo-de-dominio--4.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--4.svg)</sub>
 
 ### Reprocessamento
 ```mermaid
@@ -198,6 +206,8 @@ stateDiagram-v2
   recusado --> [*]
 ```
 
+<!-- svg: 03-design--classes--modelo-de-dominio--5.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--5.svg)</sub>
+
 ### Item de calibragem
 ```mermaid
 stateDiagram-v2
@@ -208,3 +218,5 @@ stateDiagram-v2
   corrigido_na_regua --> [*]
   aceito --> [*]
 ```
+
+<!-- svg: 03-design--classes--modelo-de-dominio--6.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--6.svg)</sub>
