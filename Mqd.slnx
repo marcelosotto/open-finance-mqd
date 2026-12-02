@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Mqd.Dominio/Mqd.Dominio.csproj" />
     <Project Path="src/Mqd.Regua/Mqd.Regua.csproj" />
+    <Project Path="src/Mqd.Validacao/Mqd.Validacao.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Mqd.Ferramentas/Mqd.Ferramentas.csproj" />

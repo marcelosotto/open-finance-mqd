@@ -27,4 +27,15 @@ public sealed class FronteirasTests
 
         Assert.True(resultado.IsSuccessful, string.Join(", ", resultado.FailingTypeNames ?? []));
     }
+
+    [Fact]
+    public void Validacao_nao_depende_do_leitor_nem_da_ferramenta()
+    {
+        var resultado = Types.InAssembly(typeof(Mqd.Validacao.ValidadorDeResposta).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny("Microsoft.OpenApi", "Mqd.Ferramentas", "Mqd.Regua.Leitura", "Mqd.Regua.Geracao", "Mqd.Regua.Exemplos")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, string.Join(", ", resultado.FailingTypeNames ?? []));
+    }
 }

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mqd.Dominio\Mqd.Dominio.csproj" />
     <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Validacao\Mqd.Validacao.csproj" />
     <ProjectReference Include="..\..\tools\Mqd.Ferramentas\Mqd.Ferramentas.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -20,6 +21,8 @@
   </ItemGroup>
   <ItemGroup>
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\regua.feature" Link="Features\regua.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\validacao-de-schema.feature" Link="Features\validacao-de-schema.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\mascaramento.feature" Link="Features\mascaramento.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -8,7 +8,8 @@ O Validador MQD **não substitui** o cliente oficial do MQD, não reporta ao ser
 
 - **Documentação** aprovada: requisitos, regras, casos de uso, C4, ADRs 001 a 009 e a [constituição](.specify/memory/constitution.md) 1.0.0. Restam quatro [perguntas](docs/01-requisitos/perguntas.md) pendentes com o responsável (PA02, PA04, PA07 e PA12).
 - **Spec 001, fundação e régua** ([specs/001-fundacao-e-regua](specs/001-fundacao-e-regua/spec.md)): pronta. Solução .NET 10, specs oficiais fixadas por commit em [specs.lock.json](specs.lock.json), régua gerada e embutida com 72 schemas de 15 famílias, sem avisos de conversão, e os portões.
-- **Próximas:** a validação (002) e a fatia de ponta a ponta (003), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md). O Validador MQD ainda não roda no ambiente local: o compose do back-office usa um dublê da API e um ingestor falso.
+- **Spec 002, validação** ([specs/002-validacao](specs/002-validacao/spec.md)): pronta. O projeto `Mqd.Validacao` dá `valid`, `invalid` ou `not_validated` com motivo para cada resposta, com os erros no tipo oficial, o campo normalizado, o agrupamento por campo e tipo, a amostragem determinística e a máscara antes de qualquer saída.
+- **Próxima:** a fatia de ponta a ponta (003), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md). O Validador MQD ainda não roda no ambiente local: o compose do back-office usa um dublê da API e um ingestor falso.
 
 ## Como rodar os portões
 

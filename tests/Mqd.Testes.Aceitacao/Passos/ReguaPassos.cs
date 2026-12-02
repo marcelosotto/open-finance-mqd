@@ -10,7 +10,7 @@ using Reqnroll;
 
 namespace Mqd.Testes.Aceitacao.Passos;
 
-/// <summary>Passos de regua.feature (spec 001). A ativação fica para a spec 007, e o resultado da validação, para a 002.</summary>
+/// <summary>Passos de regua.feature (spec 001). A ativação fica para a spec 007, e a prévia do IQD, para a 006.</summary>
 [Binding]
 public sealed class ReguaPassos
 {
@@ -154,17 +154,14 @@ public sealed class ReguaPassos
     [Then("ela deve ser validada com a versão {string}")]
     public void EntaoValidadaComAVersao(string versao) => Assert.Equal(versao, _escolhido!.VersaoSpec);
 
-    private const string MotivoDoAdiamento = "Adiado: a ativação é da spec 007 e o resultado da validação é da spec 002 (spec 001, Assumptions).";
+    private const string MotivoDoAdiamento = "Adiado: a ativação é da spec 007 e a prévia do IQD é da spec 006 (spec 001, Assumptions).";
 
     [Given("resultados de ontem com a régua {string}")]
     [When("Tiago ativa a régua {string}")]
     [Then("os resultados de ontem devem continuar com {string}")]
     [Then("os novos resultados devem gravar {string}")]
-    [Then("o resultado deve ser marcado {string}")]
     public static void AdiadoComValor(string valor) => Assert.Skip($"{MotivoDoAdiamento} ({valor})");
 
-    [Given("um endpoint que não está na tabela de endpoints validados pelo MQD")]
-    [When("uma resposta dele é validada")]
     [Then("não deve entrar na prévia do IQD")]
     public static void Adiado() => Assert.Skip(MotivoDoAdiamento);
 }

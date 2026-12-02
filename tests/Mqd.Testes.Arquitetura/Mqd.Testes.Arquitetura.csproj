@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mqd.Dominio\Mqd.Dominio.csproj" />
     <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Validacao\Mqd.Validacao.csproj" />
     
   </ItemGroup>
   <ItemGroup>
