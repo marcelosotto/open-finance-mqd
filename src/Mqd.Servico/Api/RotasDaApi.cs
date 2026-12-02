@@ -196,7 +196,7 @@ public static class RotasDaApi
         ["resultado"] = l["resultado"]!.GetValue<string>(),
         ["motivo"] = l["motivo"]!.GetValue<string>() is { Length: > 0 } motivo ? motivo : null,
         ["errosSchema"] = ClienteClickHouse.Inteiro(l["erros_schema"]),
-        ["errosNegocio"] = ClienteClickHouse.Inteiro(l["erros_negocio"]),
+        ["errosNegocio"] = ClienteClickHouse.Inteiro(l["erros_de_negocio"]),
         ["errosCabecalho"] = ClienteClickHouse.Inteiro(l["erros_cabecalho"]),
     };
 

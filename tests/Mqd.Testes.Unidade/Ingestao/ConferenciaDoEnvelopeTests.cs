@@ -57,6 +57,7 @@ public sealed class ConferenciaDoEnvelopeTests
         { "statusCode", "99999999999", "statusCode inválido" },
         { "bodyBytes", "99999999999999999999", "bodyBytes inválido" },
         { "receivedFapiInteractionId", "\"aaaaaaaa-1111-4111-8111-111111111111\"", null },
+        { "receivedFapiInteractionId", "\"\"", null },
     };
 
     [Theory]

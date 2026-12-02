@@ -16,7 +16,7 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse)
     private const string ColunasDoResumo = """
         trace_id, toUnixTimestamp64Milli(timestamp) AS ts, toUnixTimestamp64Milli(validado_em) AS vem, role, source,
         client_org_id, server_org_id, familia, endpoint, versao_api, consent_id, resultado, motivo,
-        erros_schema, erros_negocio, erros_cabecalho, regua_id, commit_specs, schema_hash, versao_spec
+        erros_schema, erros_negocio + erros_paginacao AS erros_de_negocio, erros_cabecalho, regua_id, commit_specs, schema_hash, versao_spec
         """;
 
     public async Task<IReadOnlyList<JsonObject>> Validacoes(string fapiInteractionId, string? role, CancellationToken cancelamento)

@@ -16,6 +16,7 @@ internal static class EventosDeTeste
     {
         corpo ??= ExemplosDaRegua.De(endpoint);
         var texto = corpo.ToJsonString();
+        fapiInteractionId ??= Guid.NewGuid().ToString();
         return new JsonObject
         {
             ["eventId"] = Guid.NewGuid().ToString(),
@@ -26,8 +27,8 @@ internal static class EventosDeTeste
             ["producer"] = "coletor/0.2.0/teste",
             ["producedAt"] = "2026-12-02T10:00:00.123Z",
             ["role"] = role,
-            ["fapiInteractionId"] = fapiInteractionId ?? Guid.NewGuid().ToString(),
-            ["receivedFapiInteractionId"] = "",
+            ["fapiInteractionId"] = fapiInteractionId,
+            ["receivedFapiInteractionId"] = fapiInteractionId,
             ["correlationId"] = "c-1",
             ["clientOrgId"] = Receptora,
             ["serverOrgId"] = BancoBeta,

@@ -10,7 +10,7 @@ namespace Mqd.Servico.Ingestao;
 /// insert por tabela e só então confirma o offset. Se a gravação falha, volta ao início do lote e tenta de novo (RNF04).
 /// </summary>
 public sealed partial class WorkerDeValidacao(
-    OpcoesDoMqd opcoes, ProcessadorDeLote processador, ClienteClickHouse clickHouse, AplicacaoDasMigracoes migracoes, ILogger<WorkerDeValidacao> log) : BackgroundService
+    OpcoesDoMqd opcoes, ProcessadorDeLote processador, ProcessadorDePaginacoes paginacoes, ClienteClickHouse clickHouse, AplicacaoDasMigracoes migracoes, ILogger<WorkerDeValidacao> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -25,7 +25,7 @@ public sealed partial class WorkerDeValidacao(
             MaxPartitionFetchBytes = opcoes.Kafka.MaxBytesDaMensagem + 64 * 1024,
             FetchMaxBytes = Math.Max(52_428_800, opcoes.Kafka.MaxBytesDaMensagem * 2),
         }).Build();
-        consumidor.Subscribe(opcoes.Kafka.TopicoDeRespostas);
+        consumidor.Subscribe([opcoes.Kafka.TopicoDeRespostas, opcoes.Kafka.TopicoDePaginacoes]);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -38,11 +38,17 @@ public sealed partial class WorkerDeValidacao(
 
                 try
                 {
-                    var linhas = processador.Processar(lote.Select(m => new MensagemDoLog(m.Topic, m.Partition.Value, m.Offset.Value, m.Message.Value)));
+                    var mensagens = lote.Select(m => new MensagemDoLog(m.Topic, m.Partition.Value, m.Offset.Value, m.Message.Value)).ToList();
+                    var linhas = processador.Processar(mensagens.Where(m => m.Topico == opcoes.Kafka.TopicoDeRespostas));
                     await clickHouse.Inserir("validacoes", linhas.Validacoes.ToList(), stoppingToken).ConfigureAwait(false);
                     await clickHouse.Inserir("erros_validacao", linhas.Erros.ToList(), stoppingToken).ConfigureAwait(false);
+
+                    // Depois das páginas do mesmo lote, para achar a primeira página já gravada (UC04).
+                    var entrePaginas = await paginacoes.Processar(mensagens.Where(m => m.Topico == opcoes.Kafka.TopicoDePaginacoes), stoppingToken).ConfigureAwait(false);
+                    await clickHouse.Inserir("validacoes", entrePaginas.Validacoes.ToList(), stoppingToken).ConfigureAwait(false);
+                    await clickHouse.Inserir("erros_validacao", entrePaginas.Erros.ToList(), stoppingToken).ConfigureAwait(false);
                     consumidor.Commit(lote.GroupBy(m => m.TopicPartition).Select(g => new TopicPartitionOffset(g.Key, g.Max(m => m.Offset.Value) + 1)));
-                    LogLote(log, lote.Count, linhas.Erros.Count, linhas.Malformados);
+                    LogLote(log, lote.Count, linhas.Erros.Count + entrePaginas.Erros.Count, linhas.Malformados + entrePaginas.Malformados);
                 }
                 catch (Exception erro) when (erro is HttpRequestException or ClickHouseException or KafkaException or TaskCanceledException && !stoppingToken.IsCancellationRequested)
                 {

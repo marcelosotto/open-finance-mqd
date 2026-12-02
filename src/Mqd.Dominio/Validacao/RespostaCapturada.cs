@@ -21,6 +21,15 @@ public sealed record RespostaCapturada
     /// <summary>O <c>x-fapi-interaction-id</c>, que decide a amostragem e vira o <c>trace_id</c>.</summary>
     public required string FapiInteractionId { get; init; }
 
+    /// <summary>
+    /// No <c>CLIENT</c>, o valor que voltou na resposta; no <c>SERVER</c>, o que veio na requisição. Vazio no
+    /// <c>SERVER</c> quer dizer que a instituição gerou o valor (RN30).
+    /// </summary>
+    public string ReceivedFapiInteractionId { get; init; } = "";
+
+    /// <summary>A query string da requisição, sem o <c>?</c>, para a janela de datas (RN31).</summary>
+    public string Query { get; init; } = "";
+
     /// <summary>Os bytes do corpo, ou nulo quando o evento chegou sem corpo.</summary>
     public ReadOnlyMemory<byte>? Body { get; init; }
 

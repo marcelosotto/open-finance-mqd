@@ -46,6 +46,8 @@ public static class Composicao
                 new ConfiguracaoDaValidacao(opcoes.LimiteDoCorpoEmBytes, ConfiguracaoDaAmostragem.Padrao, ConfiguracaoDaMascara.Padrao),
                 sp.GetRequiredService<TimeProvider>()));
             servicos.AddSingleton(sp => new ProcessadorDeLote(regua, regua.CommitDasSpecs, sp.GetRequiredService<ValidadorDeResposta>(), opcoes, sp.GetRequiredService<TimeProvider>()));
+            servicos.AddSingleton<ILeituraDaPrimeiraPagina, LeituraDaPrimeiraPagina>();
+            servicos.AddSingleton(sp => new ProcessadorDePaginacoes(regua, sp.GetRequiredService<ILeituraDaPrimeiraPagina>(), sp.GetRequiredService<TimeProvider>()));
             servicos.AddHostedService<WorkerDeValidacao>();
         }
 

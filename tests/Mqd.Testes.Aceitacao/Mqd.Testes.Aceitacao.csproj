@@ -28,6 +28,8 @@
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\validacao-de-schema.feature" Link="Features\validacao-de-schema.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\mascaramento.feature" Link="Features\mascaramento.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\ingestao.feature" Link="Features\ingestao.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\regras-alem-do-mqd.feature" Link="Features\regras-alem-do-mqd.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\regras-entre-paginas.feature" Link="Features\regras-entre-paginas.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

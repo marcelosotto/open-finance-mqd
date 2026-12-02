@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Mqd.Dominio.Regras;
 using Mqd.Dominio.Regua;
 using Mqd.Dominio.Validacao;
 
@@ -26,8 +27,13 @@ public sealed class ValidadorDeResposta
     private readonly TimeProvider _tempo;
     private readonly IValidadorDeSchema _schema;
     private readonly Mascarador _mascarador;
+    private readonly IReadOnlyList<IRegraDaResposta> _regras;
 
-    public ValidadorDeResposta(IReguaAtiva regua, ConfiguracaoDaValidacao configuracao, TimeProvider tempo, IValidadorDeSchema? schema = null)
+    /// <summary>As regras além do MQD da spec 004 (RN30, RN31).</summary>
+    public static IReadOnlyList<IRegraDaResposta> RegrasPadrao { get; } = [new RegraInteractionId(), new RegraJanelaDeDatas()];
+
+    public ValidadorDeResposta(
+        IReguaAtiva regua, ConfiguracaoDaValidacao configuracao, TimeProvider tempo, IValidadorDeSchema? schema = null, IReadOnlyList<IRegraDaResposta>? regras = null)
     {
         ArgumentNullException.ThrowIfNull(regua);
         ArgumentNullException.ThrowIfNull(configuracao);
@@ -37,6 +43,7 @@ public sealed class ValidadorDeResposta
         _tempo = tempo;
         _schema = schema ?? new ValidadorDeSchema();
         _mascarador = new Mascarador(configuracao.Mascara);
+        _regras = regras ?? RegrasPadrao;
     }
 
     public ResultadoDaValidacao Validar(RespostaCapturada resposta)
@@ -77,7 +84,9 @@ public sealed class ValidadorDeResposta
             try
             {
                 var raiz = documento.RootElement;
-                var erros = AgrupadorDeErros.Agrupar(_schema.Validar(raiz, schema), _mascarador);
+                var erros = AgrupadorDeErros.Agrupar(_schema.Validar(raiz, schema), _mascarador)
+                    .Concat(_regras.SelectMany(r => r.Avaliar(resposta, raiz)))
+                    .ToList();
                 return Base(erros.Count == 0 ? Resultado.Valid : Resultado.Invalid, schema) with
                 {
                     Erros = erros,

@@ -149,6 +149,27 @@ public sealed class FatiaDePontaAPontaTests(Infraestrutura infra)
     }
 
     [Fact]
+    public async Task Paginacao_incoerente_marca_a_primeira_pagina()
+    {
+        await using var fabrica = new FabricaCompleta(infra, "mqd_paginas");
+        using var cliente = fabrica.Cliente();
+        var primeira = EventosDeTeste.Resposta();
+        var id = primeira["fapiInteractionId"]!.GetValue<string>();
+        using var paginas = await cliente.PostAsync(new Uri("/ingestao/v1/resposta.capturada", UriKind.Relative), EventosDeTeste.Lote(primeira), Cancelamento);
+        Assert.Equal(HttpStatusCode.Accepted, paginas.StatusCode);
+        await Esperar(cliente, $"/api/v1/validacoes/{id}", r => r.StatusCode == HttpStatusCode.OK);
+
+        var paginacao = EventosDeTeste.Paginacao();
+        paginacao["firstFapiInteractionId"] = id;
+        paginacao["pages"]![0]!["totalRecordsDeclared"] = 9;
+        using var resumo = await cliente.PostAsync(new Uri("/ingestao/v1/paginacao.concluida", UriKind.Relative), EventosDeTeste.Lote(paginacao), Cancelamento);
+        Assert.Equal(HttpStatusCode.Accepted, resumo.StatusCode);
+
+        var detalhe = await Esperar(cliente, $"/api/v1/validacoes/{id}", r => r.StatusCode == HttpStatusCode.OK && r.Content.ReadAsStringAsync().Result.Contains("meta.totalRecords", StringComparison.Ordinal));
+        Assert.Equal(("invalid", 1, 0), (detalhe["resultado"]!.GetValue<string>(), detalhe["errosNegocio"]!.GetValue<int>(), detalhe["errosSchema"]!.GetValue<int>()));
+    }
+
+    [Fact]
     public async Task Migracoes_sao_aplicadas_uma_vez()
     {
         await using var fabrica = new FabricaCompleta(infra, "mqd_migracoes");
@@ -157,6 +178,6 @@ public sealed class FatiaDePontaAPontaTests(Infraestrutura infra)
 
         Assert.Empty(await Migracoes.Aplicar(cliente, 90, Cancelamento));
         var versoes = await cliente.Consultar("SELECT versao FROM mqd_migracoes.migracoes ORDER BY versao", new Dictionary<string, string>(), Cancelamento);
-        Assert.Equal([1L, 2L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
+        Assert.Equal([1L, 2L, 3L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
     }
 }

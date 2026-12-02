@@ -81,6 +81,7 @@ public static class Migracoes
             ORDER BY (role, contraparte, endpoint, campo, tipo_oficial, origem_regra, trace_id)
             TTL toDateTime(timestamp) + INTERVAL {retencaoEmDias} DAY
             """)),
+        new(3, "erros_paginacao", $"ALTER TABLE {banco}.validacoes ADD COLUMN erros_paginacao UInt32 DEFAULT 0 AFTER erros_cabecalho"),
     ];
 
     public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, int retencaoEmDias, CancellationToken cancelamento)
