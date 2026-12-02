@@ -60,7 +60,7 @@ Teste independente: gerar a régua no commit fixado e conferir schema, hash e ve
 ## Phase 9: Aceitação e polimento
 
 - [x] T026 Passos do Reqnroll para os cenários de `regua.feature` desta spec em `tests/Mqd.Testes.Aceitacao/Passos/ReguaPassos.cs`; os cenários que dependem da ativação ("Ativar não reescreve o passado") e da validação ("Endpoint fora da tabela oficial", na parte do resultado) ficam com a etiqueta `@spec-007`/`@spec-002` e são contados como adiados pelo script
-- [ ] T027 Rodar `bash tools/portoes-no-docker.sh` até ficar verde e atualizar o `README.md` (situação e como rodar os portões)
+- [x] T027 Rodar `bash tools/portoes-no-docker.sh` até ficar verde e atualizar o `README.md` (situação e como rodar os portões)
 
 ## Dependencies
 

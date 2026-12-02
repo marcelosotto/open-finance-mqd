@@ -6,7 +6,19 @@ O Validador MQD **não substitui** o cliente oficial do MQD, não reporta ao ser
 
 ## Situação
 
-Fase de documentação. Ainda não há código. Toda a documentação está em **rascunho**, aguardando revisão. As [perguntas](docs/01-requisitos/perguntas.md) foram respondidas, menos quatro, que estão pendentes com o responsável. Aprovação: o staff de engenharia aprova o técnico e as ADRs; conformidade e jurídico aprovam o regulatório e a LGPD.
+- **Documentação** aprovada: requisitos, regras, casos de uso, C4, ADRs 001 a 009 e a [constituição](.specify/memory/constitution.md) 1.0.0. Restam quatro [perguntas](docs/01-requisitos/perguntas.md) pendentes com o responsável (PA02, PA04, PA07 e PA12).
+- **Spec 001, fundação e régua** ([specs/001-fundacao-e-regua](specs/001-fundacao-e-regua/spec.md)): pronta. Solução .NET 10, specs oficiais fixadas por commit em [specs.lock.json](specs.lock.json), régua gerada e embutida com 72 schemas de 15 famílias, sem avisos de conversão, e os portões.
+- **Próximas:** a validação (002) e a fatia de ponta a ponta (003), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md). O Validador MQD ainda não roda no ambiente local: o compose do back-office usa um dublê da API e um ingestor falso.
+
+## Como rodar os portões
+
+Os mesmos do CI: formatação, build com avisos como erro, specs, régua, testes com cobertura (100% no domínio, 80% no total), portão de cobertura e varredura de anonimato. Rodam num contêiner do SDK, porque o Windows pode bloquear as DLLs instrumentadas:
+
+```bash
+bash tools/portoes-no-docker.sh
+```
+
+A lista de termos proibidos fica fora do repositório, em `../.termos-proibidos.txt` ou no caminho de `MQD_TERMOS_PROIBIDOS`.
 
 ## Módulos da plataforma
 
