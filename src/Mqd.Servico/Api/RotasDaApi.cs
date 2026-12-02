@@ -43,6 +43,7 @@ public static class RotasDaApi
         api.MapGet("/validacoes/{fapiInteractionId}", ObterValidacao);
         api.MapPost("/validacoes/consultas", ConsultarValidacoes);
         api.MapGet("/erros", ListarErros);
+        RotasDosIndicadores.Mapear(api);
         api.Map("/{**resto}", (HttpContext contexto) =>
             Problemas.Criar(contexto, StatusCodes.Status501NotImplemented, "nao-implementado", "Ainda não implementado", "Esta rota entra numa spec seguinte (docs/07-gerenciamento/sequencia-de-specs.md)."));
     }
@@ -137,9 +138,9 @@ public static class RotasDaApi
         });
     }
 
-    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, int? limite, string? cursor, HttpContext contexto, LeituraDeResultados leitura, TimeProvider tempo)
+    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, int? limite, string? cursor, HttpContext contexto, LeituraDeResultados leitura, Estado.IRepositorioDeEstado repositorio, TimeProvider tempo)
     {
-        if (role is not (null or "CLIENT" or "SERVER") || limite is < 1 or > LimiteMaximo || DeslocamentoDo(cursor) is not { } deslocamento)
+        if (role is not (null or "CLIENT" or "SERVER") || estado is not (null or "novo" or "ativo" or "resolvido" or "reaberto") || limite is < 1 or > LimiteMaximo || DeslocamentoDo(cursor) is not { } deslocamento)
         {
             return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido");
         }
@@ -152,20 +153,31 @@ public static class RotasDaApi
         }
 
         var agora = tempo.GetUtcNow();
+        IReadOnlyDictionary<string, Dominio.Ciclo.SituacaoDoErro> situacoes;
+        try
+        {
+            situacoes = await repositorio.Erros(contexto.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception erro) when (erro is MongoDB.Driver.MongoException or TimeoutException)
+        {
+            return Indisponivel(contexto);
+        }
+
         var itens = linhas.Take(tamanho).Select(l =>
         {
             var primeira = DateTimeOffset.FromUnixTimeMilliseconds(ClienteClickHouse.Inteiro(l["primeira"]));
+            var chave = LeituraDeResultados.Chave(l);
             return new JsonObject
             {
-                ["chave"] = LeituraDeResultados.Chave(l),
+                ["chave"] = chave,
                 ["role"] = l["role"]!.GetValue<string>(),
                 ["contraparte"] = l["contraparte"]!.GetValue<string>(),
                 ["endpoint"] = l["endpoint"]!.GetValue<string>(),
                 ["origemRegra"] = l["origem_regra"]!.GetValue<string>(),
                 ["campo"] = l["campo"]!.GetValue<string>(),
                 ["tipoOficial"] = l["tipo_oficial"]!.GetValue<string>(),
-                // Até a spec 006, só novo e ativo: resolvido e reaberto precisam da contagem de validadas (RN61).
-                ["estado"] = agora - primeira < TimeSpan.FromHours(24) ? "novo" : "ativo",
+                // O estado do avaliador (RN61); antes da primeira avaliação, novo nas primeiras 24 horas e ativo depois.
+                ["estado"] = situacoes.TryGetValue(chave, out var situacao) ? Estado.TextosDoEstado.De(situacao.Estado) : agora - primeira < TimeSpan.FromHours(24) ? "novo" : "ativo",
                 ["primeiraVez"] = Instante(l["primeira"]),
                 ["ultimaVez"] = Instante(l["ultima"]),
                 ["primeiraEvidencia"] = l["evidencia"]!.GetValue<string>(),

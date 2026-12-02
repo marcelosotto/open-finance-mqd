@@ -5,7 +5,7 @@ public sealed class OpcoesDoMqd
 {
     public const string Secao = "Mqd";
 
-    /// <summary>Papéis do processo, separados por vírgula: <c>ingestor</c>, <c>worker</c> e <c>api</c>.</summary>
+    /// <summary>Papéis do processo, separados por vírgula: <c>ingestor</c>, <c>worker</c>, <c>avaliador</c> e <c>api</c>.</summary>
     public string Papeis { get; set; } = "ingestor,worker,api";
 
     /// <summary>Token de serviço do BFF e da biblioteca de captura (RN82). No local, o token fixo de teste.</summary>
@@ -26,6 +26,14 @@ public sealed class OpcoesDoMqd
     public OpcoesDoWorker Worker { get; set; } = new();
 
     public OpcoesDoRedis Redis { get; set; } = new();
+
+    public OpcoesDoMongo Mongo { get; set; } = new();
+
+    public OpcoesDosIndicadores Indicadores { get; set; } = new();
+
+    public OpcoesDosAlertas Alertas { get; set; } = new();
+
+    public OpcoesDoClienteOficial ClienteOficial { get; set; } = new();
 
     public OpcoesDoIngestor Ingestor { get; set; } = new();
 
@@ -125,4 +133,69 @@ public sealed class OpcoesDoIngestor
 
     public IReadOnlyDictionary<string, string> ProdutoresOuPadrao(string tokenDeServico) =>
         Produtores.Count > 0 ? Produtores : new Dictionary<string, string>(StringComparer.Ordinal) { [ProdutorPadrao] = tokenDeServico };
+}
+
+/// <summary>O banco de estado (ADR-004). Sem conexão, o estado fica na memória da instância.</summary>
+public sealed class OpcoesDoMongo
+{
+    public string Conexao { get; set; } = "";
+
+    public string Banco { get; set; } = "mqd";
+}
+
+/// <summary>Os limiares (RN55, RN56, RN81), o recorte da prévia (RN15) e o ciclo do erro (RN61).</summary>
+public sealed class OpcoesDosIndicadores
+{
+    public double Verde { get; set; } = 0.99;
+
+    public double Amarelo { get; set; } = Dominio.Indicadores.Limiares.Oficial;
+
+    public double CoberturaMinima { get; set; } = 0.80;
+
+    public long ValidadasMinimas { get; set; } = 30;
+
+    public double LimiarDoA3 { get; set; } = Dominio.Indicadores.Limiares.Oficial;
+
+    /// <summary>O <c>environment</c> que entra na prévia: o de produção (RN15).</summary>
+    public string AmbienteDaPrevia { get; set; } = "producao";
+
+    public TimeSpan JanelaSemOcorrencia { get; set; } = TimeSpan.FromHours(24);
+
+    public long ValidadasParaResolver { get; set; } = 30;
+
+    public Dominio.Indicadores.Limiares Limiares() => new(Verde, Amarelo, CoberturaMinima, ValidadasMinimas, LimiarDoA3);
+
+    public Dominio.Ciclo.RegrasDoCiclo Ciclo() => new(JanelaSemOcorrencia, ValidadasParaResolver);
+}
+
+/// <summary>Os dois ritmos (RN65), os níveis por gatilho (RN69) e os webhooks dos destinos.</summary>
+public sealed class OpcoesDosAlertas
+{
+    public TimeSpan RitmoCurto { get; set; } = TimeSpan.FromMinutes(5);
+
+    public TimeSpan RitmoLongo { get; set; } = TimeSpan.FromHours(1);
+
+    public TimeSpan AtrasoMaximo { get; set; } = TimeSpan.FromMinutes(15);
+
+    public Dictionary<string, string> Niveis { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Destino (<c>Chat</c>, <c>Incidentes</c>, <c>Conformidade</c>) → URL do webhook.</summary>
+    public Dictionary<string, Uri> Webhooks { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>O endereço da investigação no back-office, com <c>{fapiInteractionId}</c> (RN68).</summary>
+    public string LinkDaInvestigacao { get; set; } = "/api/v1/validacoes/{fapiInteractionId}";
+
+    public Dominio.Alertas.PoliticaDeAlertas Politica() => new(Niveis.ToDictionary(n => Enum.Parse<Dominio.Alertas.Gatilho>(n.Key), n => Enum.Parse<Dominio.Alertas.Nivel>(n.Value, ignoreCase: true)));
+}
+
+/// <summary>As métricas do cliente oficial no Prometheus (RN73). Sem URL, o FC fica não informado.</summary>
+public sealed class OpcoesDoClienteOficial
+{
+    public Uri? Prometheus { get; set; }
+
+    /// <summary>Uma série que fica acima de zero no dia em que houve relatório enviado, lida com passo de 1 dia.</summary>
+    public string ConsultaDeRelatorios { get; set; } = "sum(increase(mqd_client_reports_sent_total[1d]))";
+
+    /// <summary>A disponibilidade do cliente no mês, de 0 a 1.</summary>
+    public string ConsultaDeDisponibilidade { get; set; } = "avg_over_time(up{job=\"mqd-client\"}[30d])";
 }

@@ -7,7 +7,9 @@ using Mqd.Dominio.Validacao;
 using Mqd.Regua.Geracao;
 using Mqd.Servico.Api;
 using Mqd.Servico.Armazenamento;
+using Mqd.Servico.Avaliacao;
 using Mqd.Servico.Estado;
+using Mqd.Servico.Indicadores;
 using Mqd.Servico.Ingestao;
 using Mqd.Servico.Ingestor;
 using Mqd.Validacao;
@@ -33,7 +35,7 @@ public static class Composicao
             servicos.AddSingleton(sp => new Dominio.Ingestao.LimiteDeTaxa(opcoes.Ingestor.EventosPorSegundo, opcoes.Ingestor.Rajada, sp.GetRequiredService<TimeProvider>()));
         }
 
-        if (opcoes.Tem("worker") || opcoes.Tem("api"))
+        if (opcoes.Tem("worker") || opcoes.Tem("api") || opcoes.Tem("avaliador"))
         {
             servicos.AddHttpClient<ClienteClickHouse>(c => c.Timeout = TimeSpan.FromSeconds(30));
             servicos.TryAddSingleton<IGravadorDeLinhas>(sp => sp.GetRequiredService<ClienteClickHouse>());
@@ -57,12 +59,42 @@ public static class Composicao
             servicos.AddHostedService<WorkerDeValidacao>();
         }
 
+        if (opcoes.Tem("api") || opcoes.Tem("avaliador"))
+        {
+            AdicionarIndicadores(servicos, opcoes);
+        }
+
         if (opcoes.Tem("api"))
         {
             servicos.AddSingleton<LeituraDeResultados>();
         }
 
+        if (opcoes.Tem("avaliador"))
+        {
+            servicos.AddHttpClient<INotificador, NotificadorPorWebhook>(c => c.Timeout = TimeSpan.FromSeconds(10));
+            servicos.AddSingleton<Avaliador>();
+            servicos.AddHostedService(sp => sp.GetRequiredService<Avaliador>());
+        }
+
         return opcoes;
+    }
+
+    /// <summary>As leituras dos indicadores, o cliente oficial, o lag do log e o estado no MongoDB (sem conexão, em memória).</summary>
+    private static void AdicionarIndicadores(IServiceCollection servicos, OpcoesDoMqd opcoes)
+    {
+        servicos.TryAddSingleton<ILeituraDeIndicadores, LeituraDeIndicadores>();
+        servicos.AddHttpClient<IClienteOficial, ClienteOficialNoPrometheus>(c => c.Timeout = TimeSpan.FromSeconds(5));
+        servicos.TryAddSingleton<ILagDoLog, LagNoKafka>();
+        servicos.TryAddSingleton<ServicoDeIndicadores>();
+        if (opcoes.Mongo.Conexao.Length == 0)
+        {
+            servicos.TryAddSingleton<IRepositorioDeEstado, RepositorioEmMemoria>();
+        }
+        else
+        {
+            servicos.TryAddSingleton<MongoDB.Driver.IMongoClient>(_ => new MongoDB.Driver.MongoClient(opcoes.Mongo.Conexao));
+            servicos.TryAddSingleton<IRepositorioDeEstado, RepositorioNoMongo>();
+        }
     }
 
     /// <summary>A idempotência e a cota no Redis (ADR-004); sem conexão, na memória da instância, com aviso.</summary>

@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" />
     <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="MongoDB.Driver" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Mqd.Testes.Unidade" />

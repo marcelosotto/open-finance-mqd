@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json.Nodes;
 using Mqd.Servico.Armazenamento;
 
@@ -128,7 +127,6 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse)
     public static string Chave(JsonObject linha)
     {
         ArgumentNullException.ThrowIfNull(linha);
-        var texto = string.Join('\u001f', ColunasDaChave.Select(c => linha[c]!.GetValue<string>()));
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(texto)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return Indicadores.ChaveDoErro.De([.. ColunasDaChave.Select(c => linha[c]!.GetValue<string>())]);
     }
 }

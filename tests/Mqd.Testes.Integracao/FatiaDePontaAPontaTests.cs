@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Mqd.Servico.Armazenamento;
 using Testcontainers.ClickHouse;
+using Testcontainers.MongoDb;
 using Testcontainers.Redis;
 using Testcontainers.Redpanda;
 
@@ -23,24 +24,30 @@ public sealed class Infraestrutura : IAsyncLifetime
 
     public RedisContainer Redis { get; } = new RedisBuilder("redis:7.4").Build();
 
-    public async ValueTask InitializeAsync() => await Task.WhenAll(Redpanda.StartAsync(), ClickHouse.StartAsync(), Redis.StartAsync());
+    public MongoDbContainer Mongo { get; } = new MongoDbBuilder("mongo:8.0").Build();
+
+    public async ValueTask InitializeAsync() => await Task.WhenAll(Redpanda.StartAsync(), ClickHouse.StartAsync(), Redis.StartAsync(), Mongo.StartAsync());
 
     public async ValueTask DisposeAsync()
     {
         await Redpanda.DisposeAsync();
         await ClickHouse.DisposeAsync();
         await Redis.DisposeAsync();
+        await Mongo.DisposeAsync();
     }
 
     public string UrlDoClickHouse => $"http://{ClickHouse.Hostname}:{ClickHouse.GetMappedPublicPort(8123)}/";
 }
 
-/// <summary>O Validador MQD inteiro, com os três papéis, contra a infraestrutura descartável.</summary>
+/// <summary>O Validador MQD inteiro, com os quatro papéis, contra a infraestrutura descartável.</summary>
 internal sealed class FabricaCompleta(Infraestrutura infra, string banco) : WebApplicationFactory<Mqd.Host.MarcaDoHost>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("Mqd:Papeis", "ingestor,worker,api");
+        builder.UseSetting("Mqd:Papeis", "ingestor,worker,avaliador,api");
+        builder.UseSetting("Mqd:Mongo:Conexao", infra.Mongo.GetConnectionString());
+        builder.UseSetting("Mqd:Mongo:Banco", banco);
+        builder.UseSetting("Mqd:Indicadores:AmbienteDaPrevia", "local");
         builder.UseSetting("Mqd:TokenDeServico", EventosDeTeste.Token);
         builder.UseSetting("Mqd:GravarPseudonimos", "true");
         builder.UseSetting("Mqd:Kafka:Servidores", infra.Redpanda.GetBootstrapAddress());

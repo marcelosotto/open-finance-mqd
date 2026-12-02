@@ -189,6 +189,27 @@ public sealed class ValidacaoPassos
         Assert.False(_resultado!.NoEscopoOficial);
     }
 
+    /// <summary>A resposta fora do escopo passa pelo worker e pela prévia (spec 006): a família não aparece.</summary>
+    [Then("não deve entrar na prévia do IQD")]
+    public async Task EntaoNaoEntraNaPrevia()
+    {
+        var tempo = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        var opcoes = new Mqd.Servico.OpcoesDoMqd();
+        var processador = new Mqd.Servico.Ingestao.ProcessadorDeLote(_regua, "c", new ValidadorDeResposta(_regua, _configuracao, tempo), opcoes, tempo);
+        var evento = EventosDeTeste.Resposta(_corpo, role: "SERVER", endpoint: _endpoint);
+        evento["source"] = "trafego";
+        evento["environment"] = opcoes.Indicadores.AmbienteDaPrevia;
+        var linhas = processador.Processar([InstanciaDoWorker.Mensagem(evento)]);
+        var gravador = new GravadorEmMemoria();
+        await gravador.Inserir("validacoes", linhas.Validacoes, CancellationToken.None);
+        Assert.Equal(0, Assert.Single(gravador.Linhas("validacoes"))["no_escopo_oficial"]!.GetValue<int>());
+
+        var agora = tempo.GetUtcNow();
+        var (previa, _) = await new Mqd.Servico.Indicadores.ServicoDeIndicadores(new LeituraEmMemoria(gravador), new ClienteOficialFixo()).Previa(agora.Year, agora.Month, agora, CancellationToken.None);
+        Assert.Empty(previa.Familias);
+        Assert.Null(previa.Iqd);
+    }
+
     [Then("o resultado deve ser {string}")]
     public void EntaoOResultadoDeveSer(string resultado) => Assert.Equal(resultado, Codigos.De(Resultado().Resultado));
 

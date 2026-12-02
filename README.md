@@ -12,11 +12,12 @@ O Validador MQD **não substitui** o cliente oficial do MQD, não reporta ao ser
 - **Spec 003, fatia de ponta a ponta** ([specs/003-fatia-de-ponta-a-ponta](specs/003-fatia-de-ponta-a-ponta/spec.md)): pronta. Uma imagem com três papéis: o **ingestor** recebe os lotes do Coletor (`POST /ingestao/v1/{eventType}`, contrato de envio 0.5.0) e grava no Redpanda; o **worker** valida e grava `validacoes` e `erros_validacao` no ClickHouse; a **API** responde a busca do Atendimento (`POST /api/v1/validacoes/consultas`), o detalhe por `fapiInteractionId` e os erros de qualidade (`GET /api/v1/erros`). No compose do back-office, perfil `coletor`, ela entra no lugar do ingestor falso e do dublê.
 - **Spec 004, regras além do MQD** ([specs/004-regras-alem-do-mqd](specs/004-regras-alem-do-mqd/spec.md)): pronta. `x-fapi-interaction-id` ausente ou diferente (origem `header`), registro fora da janela de datas pedida e, ao fim da paginação, `meta.totalRecords` diferente do entregue e `transactionId` repetido entre páginas (origem `business`), sem entrar no IC.
 - **Spec 005, ingestão e gravação** ([specs/005-ingestao-e-gravacao](specs/005-ingestao-e-gravacao/spec.md)): pronta. Evento repetido descartado e contado pelo `eventId` no Redis, amostras mascaradas e `x-fapi-interaction-id` por erro e hora dentro da cota do ambiente, log de ingestão só com metadados, taxa por produtor com 429 e o compose deste repositório.
-- **Próxima:** indicadores e alertas (006), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md).
+- **Spec 006, indicadores e alertas** ([specs/006-indicadores-e-alertas](specs/006-indicadores-e-alertas/spec.md)): pronta. IC, cobertura e conformidade ampliada com semáforo, prévia do IQD com as fórmulas oficiais, ciclo de vida do erro e o papel **avaliador**, que abre A2 e A5 a cada 5 minutos e A1, A3 e A4 a cada hora, um por chave, com o estado no MongoDB. A API entrega prévia, conformidade, saúde, instituições, erros com estado e alertas com reconhecimento.
+- **Próxima:** investigação e configuração (007), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md).
 
 ## Como rodar no ambiente local
 
-Sozinho, com o compose deste repositório (ingestor em `127.0.0.1:18090`, API em `127.0.0.1:18095`):
+Sozinho, com o compose deste repositório (ingestor em `127.0.0.1:18090`, API em `127.0.0.1:18095`; o worker roda também o avaliador):
 
 ```bash
 docker compose up -d --build

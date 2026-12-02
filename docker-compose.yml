@@ -1,5 +1,5 @@
-# O Validador MQD sozinho, 100% local (RNF11): ingestor, worker e API da mesma imagem, com Redpanda, ClickHouse e Redis.
-# O MongoDB entra com o estado dos alertas e do ciclo de vida (spec 006). Token e chaves são os fictícios do local.
+# O Validador MQD sozinho, 100% local (RNF11): ingestor, worker com o avaliador e API da mesma imagem, com Redpanda,
+# ClickHouse, Redis e MongoDB. Token e chaves são os fictícios do local.
 #
 #   docker compose up -d --build
 #   curl -s -H 'Authorization: Bearer token-de-servico-local' http://127.0.0.1:18095/api/v1/erros
@@ -48,6 +48,16 @@ services:
       timeout: 3s
       retries: 20
 
+  mongo:
+    image: mongo:8.0
+    command: ["--wiredTigerCacheSizeGB", "0.5"]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   ingestor:
     build: .
     image: open-finance-mqd:local
@@ -61,6 +71,8 @@ services:
       Mqd__ClickHouse__Senha: mqd-local
       Mqd__ClickHouse__Banco: mqd
       Mqd__Redis__Conexao: redis:6379
+      Mqd__Mongo__Conexao: mongodb://mongo:27017
+      Mqd__Indicadores__AmbienteDaPrevia: local
     ports:
       - "127.0.0.1:18090:8080" # POST /ingestao/v1/{eventType}
     mem_limit: 512m
@@ -77,9 +89,11 @@ services:
     image: open-finance-mqd:local
     environment:
       <<: *ambiente
-      Mqd__Papeis: worker
+      Mqd__Papeis: worker,avaliador
     mem_limit: 768m
     depends_on:
+      mongo:
+        condition: service_healthy
       ingestor:
         condition: service_healthy
       clickhouse:
