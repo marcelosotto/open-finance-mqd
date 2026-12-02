@@ -9,5 +9,11 @@
     <PackageVersion Include="Reqnroll.xunit.v3" Version="3.3.4" />
     <PackageVersion Include="coverlet.collector" Version="10.1.0" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
+    <!-- Spec 003: as mesmas versões do Coletor. -->
+    <PackageVersion Include="Confluent.Kafka" Version="2.12.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+    <PackageVersion Include="Testcontainers.Redpanda" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.ClickHouse" Version="4.16.0" />
   </ItemGroup>
 </Project>

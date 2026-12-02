@@ -38,4 +38,15 @@ public sealed class FronteirasTests
 
         Assert.True(resultado.IsSuccessful, string.Join(", ", resultado.FailingTypeNames ?? []));
     }
+
+    [Fact]
+    public void Dominio_nao_conhece_o_broker_nem_o_banco()
+    {
+        var resultado = Types.InAssembly(typeof(Mqd.Dominio.Ingestao.ConferenciaDoEnvelope).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny("Confluent.Kafka", "Microsoft.AspNetCore", "Mqd.Servico", "Mqd.Validacao")
+            .GetResult();
+
+        Assert.True(resultado.IsSuccessful, string.Join(", ", resultado.FailingTypeNames ?? []));
+    }
 }

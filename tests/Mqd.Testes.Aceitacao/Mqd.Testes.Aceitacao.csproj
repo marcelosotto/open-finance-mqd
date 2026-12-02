@@ -9,6 +9,8 @@
     <ProjectReference Include="..\..\src\Mqd.Dominio\Mqd.Dominio.csproj" />
     <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
     <ProjectReference Include="..\..\src\Mqd.Validacao\Mqd.Validacao.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Servico\Mqd.Servico.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Host\Mqd.Host.csproj" />
     <ProjectReference Include="..\..\tools\Mqd.Ferramentas\Mqd.Ferramentas.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -18,11 +20,14 @@
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Reqnroll.xunit.v3" />
     <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\regua.feature" Link="Features\regua.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\validacao-de-schema.feature" Link="Features\validacao-de-schema.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\mascaramento.feature" Link="Features\mascaramento.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\ingestao.feature" Link="Features\ingestao.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mqd.Dominio\Mqd.Dominio.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Regua\Mqd.Regua.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Servico\Mqd.Servico.csproj" />
+    <ProjectReference Include="..\..\src\Mqd.Host\Mqd.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.Redpanda" />
+    <PackageReference Include="Testcontainers.ClickHouse" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

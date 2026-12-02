@@ -1,0 +1,169 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Mqd.Dominio.Regua;
+using Mqd.Dominio.Validacao;
+using Mqd.Validacao;
+
+namespace Mqd.Servico.Ingestao;
+
+/// <summary>Uma mensagem lida do log, com a posição para a investigação (ADR-009, M-02).</summary>
+public sealed record MensagemDoLog(string Topico, int Particao, long Offset, byte[] Valor);
+
+/// <summary>As linhas de um lote para o ClickHouse.</summary>
+public sealed record LinhasDoLote(IReadOnlyList<JsonObject> Validacoes, IReadOnlyList<JsonObject> Erros, int Malformados);
+
+/// <summary>
+/// Valida um lote de <c>resposta.capturada</c> com a spec 002 e monta as linhas de <c>validacoes</c> e
+/// <c>erros_validacao</c>. Um evento que não dá para ler é contado e pulado, sem travar a partição.
+/// </summary>
+public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, ValidadorDeResposta validador, OpcoesDoMqd opcoes, TimeProvider tempo)
+{
+    public LinhasDoLote Processar(IEnumerable<MensagemDoLog> mensagens)
+    {
+        ArgumentNullException.ThrowIfNull(mensagens);
+        var validacoes = new List<JsonObject>();
+        var erros = new List<JsonObject>();
+        var malformados = 0;
+        foreach (var mensagem in mensagens)
+        {
+            if (Processar(mensagem) is not var (validacao, linhasDeErro))
+            {
+                malformados++;
+                continue;
+            }
+
+            validacoes.Add(validacao);
+            erros.AddRange(linhasDeErro);
+        }
+
+        return new LinhasDoLote(validacoes, erros, malformados);
+    }
+
+    private (JsonObject, IReadOnlyList<JsonObject>)? Processar(MensagemDoLog mensagem)
+    {
+        JsonDocument documento;
+        try
+        {
+            documento = JsonDocument.Parse(mensagem.Valor);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        using (documento)
+        {
+            var evento = documento.RootElement;
+            if (evento.ValueKind != JsonValueKind.Object
+                || Texto(evento, "fapiInteractionId") is not { Length: > 0 } fapi
+                || Texto(evento, "role") is not ("CLIENT" or "SERVER")
+                || Instante(evento, "timestamp") is not { } quando)
+            {
+                return null;
+            }
+
+            var role = Codigos.RoleDe(Texto(evento, "role")!);
+            var resultado = Validar(evento, role, fapi);
+            var contraparte = role == Role.Server ? Texto(evento, "clientOrgId") : Texto(evento, "serverOrgId");
+            var validadoEm = Milissegundos(tempo.GetUtcNow());
+            var timestamp = Milissegundos(quando);
+            var gravarPseudonimos = opcoes.GravarPseudonimos;
+            var validacao = new JsonObject
+            {
+                ["trace_id"] = fapi,
+                ["event_id"] = Texto(evento, "eventId") ?? "",
+                ["validado_em"] = validadoEm,
+                ["timestamp"] = timestamp,
+                ["role"] = Codigos.De(role),
+                ["source"] = Texto(evento, "source") ?? "",
+                ["environment"] = Texto(evento, "environment") ?? "",
+                ["client_org_id"] = Texto(evento, "clientOrgId") ?? "",
+                ["server_org_id"] = Texto(evento, "serverOrgId") ?? "",
+                ["contraparte"] = contraparte ?? "",
+                ["familia"] = Texto(evento, "family") ?? "",
+                ["endpoint"] = Texto(evento, "endpoint") ?? "",
+                ["versao_api"] = Texto(evento, "apiVersion") ?? "",
+                ["regua_id"] = resultado.ReguaId,
+                ["commit_specs"] = commitDasSpecs,
+                ["schema_hash"] = resultado.SchemaHash ?? "",
+                ["versao_spec"] = resultado.VersaoSpec ?? "",
+                ["no_escopo_oficial"] = resultado.NoEscopoOficial == true ? 1 : 0,
+                ["resultado"] = Codigos.De(resultado.Resultado),
+                ["motivo"] = resultado.Motivo is { } motivo ? Codigos.De(motivo) : "",
+                ["registros"] = resultado.Registros,
+                ["erros_schema"] = resultado.Erros.Count(e => e.Origem == OrigemDaRegra.Schema),
+                ["erros_negocio"] = resultado.Erros.Count(e => e.Origem == OrigemDaRegra.Business),
+                ["erros_cabecalho"] = resultado.Erros.Count(e => e.Origem == OrigemDaRegra.Header),
+                ["custo_us"] = resultado.CustoMicros,
+                ["consent_id"] = Texto(evento, "consentId") ?? "",
+                ["document_hash"] = gravarPseudonimos ? Texto(evento, "documentHash") ?? "" : "",
+                ["account_hash"] = gravarPseudonimos ? Texto(evento, "accountHash") ?? "" : "",
+                ["hmac_key_version"] = gravarPseudonimos ? Texto(evento, "hmacKeyVersion") ?? "" : "",
+                ["log_topico"] = mensagem.Topico,
+                ["log_particao"] = mensagem.Particao,
+                ["log_offset"] = mensagem.Offset,
+            };
+            var linhasDeErro = resultado.Erros.Select(e => new JsonObject
+            {
+                ["trace_id"] = fapi,
+                ["validado_em"] = validadoEm,
+                ["timestamp"] = timestamp,
+                ["role"] = Codigos.De(role),
+                ["contraparte"] = contraparte ?? "",
+                ["familia"] = Texto(evento, "family") ?? "",
+                ["endpoint"] = Texto(evento, "endpoint") ?? "",
+                ["versao_api"] = Texto(evento, "apiVersion") ?? "",
+                ["origem_regra"] = Codigos.De(e.Origem),
+                ["campo"] = e.Campo,
+                ["tipo_oficial"] = e.TipoOficial,
+                ["palavra_chave"] = e.PalavraChave,
+                ["ocorrencias"] = e.Ocorrencias,
+                ["caminho_exemplo"] = e.CaminhoDeExemplo,
+                ["valor_mascarado"] = e.ValorMascarado,
+                ["esperado"] = e.Esperado,
+            }).ToList();
+            return (validacao, linhasDeErro);
+        }
+    }
+
+    private ResultadoDaValidacao Validar(JsonElement evento, Role role, string fapi)
+    {
+        var endpoint = Texto(evento, "endpoint") ?? "";
+        if (!endpoint.StartsWith("/open-banking/", StringComparison.Ordinal) || endpoint.Contains('?', StringComparison.Ordinal))
+        {
+            // Endpoint desconhecido para a biblioteca: não há schema a escolher (RN16).
+            return new ResultadoDaValidacao { Resultado = Resultado.NotValidated, Motivo = MotivoNaoValidado.NoSchema, ReguaId = regua.ReguaId };
+        }
+
+        return validador.Validar(new RespostaCapturada
+        {
+            Role = role,
+            Endpoint = new EndpointTemplate(endpoint),
+            ApiVersion = Texto(evento, "apiVersion") ?? "",
+            Family = Texto(evento, "family") ?? "",
+            FrequencyClass = Texto(evento, "frequencyClass") ?? "",
+            FapiInteractionId = fapi,
+            Body = Corpo(evento),
+            BodyBytes = evento.TryGetProperty("bodyBytes", out var tamanho) && tamanho.TryGetInt64(out var bytes) ? bytes : 0,
+            BodySkipReason = Texto(evento, "bodySkipReason"),
+        });
+    }
+
+    /// <summary>O corpo vem como JSON embutido; um texto é tratado como o corpo cru, para dar <c>not_json</c> quando for.</summary>
+    private static ReadOnlyMemory<byte>? Corpo(JsonElement evento) =>
+        !evento.TryGetProperty("body", out var corpo) || corpo.ValueKind == JsonValueKind.Null ? null
+        : corpo.ValueKind == JsonValueKind.String ? Encoding.UTF8.GetBytes(corpo.GetString()!)
+        : Encoding.UTF8.GetBytes(corpo.GetRawText());
+
+    private static string? Texto(JsonElement evento, string campo) =>
+        evento.TryGetProperty(campo, out var valor) && valor.ValueKind == JsonValueKind.String ? valor.GetString() : null;
+
+    private static DateTimeOffset? Instante(JsonElement evento, string campo) =>
+        Texto(evento, campo) is { } texto && DateTimeOffset.TryParse(texto, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var valor) ? valor : null;
+
+    /// <summary>Data-hora no formato que o ClickHouse lê em <c>DateTime64(3)</c>.</summary>
+    private static string Milissegundos(DateTimeOffset instante) =>
+        instante.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+}

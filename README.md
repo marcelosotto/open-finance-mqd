@@ -9,7 +9,19 @@ O Validador MQD **não substitui** o cliente oficial do MQD, não reporta ao ser
 - **Documentação** aprovada: requisitos, regras, casos de uso, C4, ADRs 001 a 009 e a [constituição](.specify/memory/constitution.md) 1.0.0. Restam quatro [perguntas](docs/01-requisitos/perguntas.md) pendentes com o responsável (PA02, PA04, PA07 e PA12).
 - **Spec 001, fundação e régua** ([specs/001-fundacao-e-regua](specs/001-fundacao-e-regua/spec.md)): pronta. Solução .NET 10, specs oficiais fixadas por commit em [specs.lock.json](specs.lock.json), régua gerada e embutida com 72 schemas de 15 famílias, sem avisos de conversão, e os portões.
 - **Spec 002, validação** ([specs/002-validacao](specs/002-validacao/spec.md)): pronta. O projeto `Mqd.Validacao` dá `valid`, `invalid` ou `not_validated` com motivo para cada resposta, com os erros no tipo oficial, o campo normalizado, o agrupamento por campo e tipo, a amostragem determinística e a máscara antes de qualquer saída.
-- **Próxima:** a fatia de ponta a ponta (003), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md). O Validador MQD ainda não roda no ambiente local: o compose do back-office usa um dublê da API e um ingestor falso.
+- **Spec 003, fatia de ponta a ponta** ([specs/003-fatia-de-ponta-a-ponta](specs/003-fatia-de-ponta-a-ponta/spec.md)): pronta. Uma imagem com três papéis: o **ingestor** recebe os lotes do Coletor (`POST /ingestao/v1/{eventType}`, contrato de envio 0.5.0) e grava no Redpanda; o **worker** valida e grava `validacoes` e `erros_validacao` no ClickHouse; a **API** responde a busca do Atendimento (`POST /api/v1/validacoes/consultas`), o detalhe por `fapiInteractionId` e os erros de qualidade (`GET /api/v1/erros`). No compose do back-office, perfil `coletor`, ela entra no lugar do ingestor falso e do dublê.
+- **Próximas:** regras além do MQD (004) e ingestão completa (005), na ordem da [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md).
+
+## Como rodar no ambiente local
+
+No `open-finance-backoffice`, que monta a imagem a partir deste repositório:
+
+```bash
+SIMULADOR_PORTA=18080 docker compose --profile coletor up -d --build mqd-ingestor mqd-worker mqd-api
+curl -s -H 'Authorization: Bearer token-de-servico-local' http://127.0.0.1:8095/api/v1/erros
+```
+
+Como ligar um defeito no Simulador e vê-lo no MQD: [quickstart da spec 003](specs/003-fatia-de-ponta-a-ponta/quickstart.md).
 
 ## Como rodar os portões
 

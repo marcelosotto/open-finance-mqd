@@ -1,0 +1,140 @@
+using System.Globalization;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Mqd.Servico.Armazenamento;
+
+/// <summary>Uma migração versionada do banco do MQD.</summary>
+public sealed record Migracao(int Versao, string Nome, string Sql);
+
+/// <summary>
+/// Migrações versionadas (modelo de dados: nunca um script que só cria quando não existe). Cada uma é aplicada uma vez,
+/// em ordem, e registrada em <c>migracoes</c>. Partição mensal e TTL de 90 dias (RN44).
+/// </summary>
+public static class Migracoes
+{
+    public static IReadOnlyList<Migracao> Todas(string banco, int retencaoEmDias) =>
+    [
+        new(1, "validacoes", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.validacoes
+            (
+                trace_id String,
+                event_id String,
+                validado_em DateTime64(3, 'UTC'),
+                timestamp DateTime64(3, 'UTC'),
+                role LowCardinality(String),
+                source LowCardinality(String),
+                environment LowCardinality(String),
+                client_org_id String,
+                server_org_id String,
+                contraparte String,
+                familia LowCardinality(String),
+                endpoint LowCardinality(String),
+                versao_api LowCardinality(String),
+                regua_id LowCardinality(String),
+                commit_specs LowCardinality(String),
+                schema_hash LowCardinality(String),
+                versao_spec LowCardinality(String),
+                no_escopo_oficial UInt8,
+                resultado LowCardinality(String),
+                motivo LowCardinality(String),
+                registros UInt32,
+                erros_schema UInt32,
+                erros_negocio UInt32,
+                erros_cabecalho UInt32,
+                custo_us UInt64,
+                consent_id String,
+                document_hash String,
+                account_hash String,
+                hmac_key_version String,
+                log_topico String,
+                log_particao Int32,
+                log_offset Int64
+            )
+            ENGINE = ReplacingMergeTree(validado_em)
+            PARTITION BY toYYYYMM(timestamp)
+            ORDER BY (role, contraparte, endpoint, trace_id)
+            TTL toDateTime(timestamp) + INTERVAL {retencaoEmDias} DAY
+            """)),
+        new(2, "erros_validacao", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.erros_validacao
+            (
+                trace_id String,
+                validado_em DateTime64(3, 'UTC'),
+                timestamp DateTime64(3, 'UTC'),
+                role LowCardinality(String),
+                contraparte String,
+                familia LowCardinality(String),
+                endpoint LowCardinality(String),
+                versao_api LowCardinality(String),
+                origem_regra LowCardinality(String),
+                campo String,
+                tipo_oficial LowCardinality(String),
+                palavra_chave LowCardinality(String),
+                ocorrencias UInt32,
+                caminho_exemplo String,
+                valor_mascarado String,
+                esperado String
+            )
+            ENGINE = ReplacingMergeTree(validado_em)
+            PARTITION BY toYYYYMM(timestamp)
+            ORDER BY (role, contraparte, endpoint, campo, tipo_oficial, origem_regra, trace_id)
+            TTL toDateTime(timestamp) + INTERVAL {retencaoEmDias} DAY
+            """)),
+    ];
+
+    public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, int retencaoEmDias, CancellationToken cancelamento)
+    {
+        ArgumentNullException.ThrowIfNull(cliente);
+        var banco = cliente.Banco;
+        await cliente.Executar($"CREATE DATABASE IF NOT EXISTS {banco}", cancelamento).ConfigureAwait(false);
+        await cliente.Executar(
+            $"CREATE TABLE IF NOT EXISTS {banco}.migracoes (versao UInt32, nome String, aplicada_em DateTime64(3, 'UTC') DEFAULT now64(3)) ENGINE = MergeTree ORDER BY versao",
+            cancelamento).ConfigureAwait(false);
+        var aplicadas = (await cliente.Consultar($"SELECT versao FROM {banco}.migracoes", new Dictionary<string, string>(), cancelamento).ConfigureAwait(false))
+            .Select(l => (int)ClienteClickHouse.Inteiro(l["versao"])).ToHashSet();
+        var novas = new List<int>();
+        foreach (var migracao in Todas(banco, retencaoEmDias).Where(m => !aplicadas.Contains(m.Versao)).OrderBy(m => m.Versao))
+        {
+            await cliente.Executar(migracao.Sql, cancelamento).ConfigureAwait(false);
+            await cliente.Inserir("migracoes", [new() { ["versao"] = migracao.Versao, ["nome"] = migracao.Nome }], cancelamento).ConfigureAwait(false);
+            novas.Add(migracao.Versao);
+        }
+
+        return novas;
+    }
+}
+
+/// <summary>Aplica as migrações na subida, com novas tentativas enquanto o ClickHouse não responde.</summary>
+public sealed partial class AplicacaoDasMigracoes(ClienteClickHouse cliente, OpcoesDoMqd opcoes, ILogger<AplicacaoDasMigracoes> log) : BackgroundService
+{
+    private readonly TaskCompletionSource _pronto = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Completa quando o banco está na última versão.</summary>
+    public Task Pronto => _pronto.Task;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var novas = await Migracoes.Aplicar(cliente, opcoes.ClickHouse.RetencaoEmDias, stoppingToken).ConfigureAwait(false);
+                LogAplicadas(log, novas.Count);
+                _pronto.TrySetResult();
+                return;
+            }
+            catch (Exception erro) when (erro is HttpRequestException or ClickHouseException or TaskCanceledException && !stoppingToken.IsCancellationRequested)
+            {
+                LogTentativa(log, erro.Message);
+                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Migrações do ClickHouse: {Novas} aplicadas agora")]
+    private static partial void LogAplicadas(ILogger logger, int novas);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ClickHouse indisponível para as migrações, nova tentativa: {Motivo}")]
+    private static partial void LogTentativa(ILogger logger, string motivo);
+}

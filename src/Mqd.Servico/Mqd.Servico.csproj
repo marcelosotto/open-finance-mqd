@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Mqd.Dominio\Mqd.Dominio.csproj" />
+    <ProjectReference Include="..\Mqd.Regua\Mqd.Regua.csproj" />
+    <ProjectReference Include="..\Mqd.Validacao\Mqd.Validacao.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Confluent.Kafka" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mqd.Testes.Unidade" />
+  </ItemGroup>
+</Project>

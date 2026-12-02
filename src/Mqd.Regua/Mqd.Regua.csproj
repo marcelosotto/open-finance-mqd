@@ -15,5 +15,6 @@
     <InternalsVisibleTo Include="Mqd.Testes.Aceitacao" />
     <InternalsVisibleTo Include="Mqd.Testes.Arquitetura" />
     <InternalsVisibleTo Include="Mqd.Ferramentas" />
+    <InternalsVisibleTo Include="Mqd.Testes.Integracao" />
   </ItemGroup>
 </Project>
