@@ -27,6 +27,6 @@ Funcionalidade: Regras entre páginas
 
   # RN37
   Cenário: Páginas coerentes não geram erro
-    Dado uma paginação com totalRecords igual à soma e ids distintos
+    Dado uma paginação com totalRecords igual ao total entregue e ids distintos
     Quando chega "paginacao.concluida"
     Então nenhum erro deve ser gravado

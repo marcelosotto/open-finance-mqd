@@ -16,7 +16,7 @@ sequenceDiagram
   else Chegou ao fim (sem links.next)
     C->>L: paginacao.concluida (resumo de cada página)
     L->>V: Evento de paginação
-    V->>V: Soma dos registros × meta.totalRecords
+    V->>V: Total dos registros × meta.totalRecords
     V->>V: transactionId repetido entre páginas
     opt Há erro
       V->>CH: Erros business no trace da primeira página

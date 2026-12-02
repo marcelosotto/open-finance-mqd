@@ -8,7 +8,7 @@ Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio]
 | **MQD oficial** | O Motor de Qualidade de Dados do Open Finance Brasil: cliente oficial, servidor central, tickets e IQD. |
 | **Cliente oficial do MQD** | Software oficial (`mqd-client`) que a instituição roda, valida as respostas e reporta ao servidor central ([F05](../00-visao-geral/referencias.md#f05)). |
 | **Servidor central** | Lado da Estrutura de Governança que recebe os relatórios, distribui a configuração e os schemas e gera tickets e IQD. |
-| **IQD** | Índice de Qualidade dos Dados: soma, pela participação no tráfego, dos IQF das famílias. Conforme quando for maior ou igual a 0,95 ([F01](../00-visao-geral/referencias.md#f01)). |
+| **IQD** | Índice de Qualidade dos Dados: somatório, pela participação no tráfego, dos IQF das famílias. Conforme quando for maior ou igual a 0,95 ([F01](../00-visao-geral/referencias.md#f01)). |
 | **IQF** | Índice de qualidade de uma família de API: `(IR × 0,25 + IC × 0,75) × FC`. |
 | **IC** | Índice de conformidade: requisições sem erro ÷ total de requisições. |
 | **IR** | Índice de resolução: tickets resolvidos no prazo ÷ total de tickets. |
