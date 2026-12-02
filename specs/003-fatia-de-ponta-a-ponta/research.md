@@ -6,7 +6,7 @@
 - **Levantamento** (leitura do `open-finance-coletor`, 02/12/2026):
   - a biblioteca classifica a resposta assim: 202 sem recusas é aceito inteiro; 202 ou 400 com recusas é aceite parcial; 400 descarta o lote; 401 pausa o destino; 413 divide o lote; 429, 503 e 5xx repetem com `Retry-After`; **qualquer outro status, inclusive 200, é repetido**;
   - `body` vem como JSON embutido, nunca como texto; acima de 4 MB, o evento vem sem `body` e com `bodySkipReason`;
-  - `family` usa os nomes oficiais (`accounts`), os mesmos da régua e do BFF.
+  - `family` chega com o nome do catálogo do Coletor (`Contas`), e não com o oficial (`accounts`) que o contrato de entrada, a régua e o BFF usam. O worker grava a família da régua quando há schema e a do evento quando não há; a divergência fica para o Coletor alinhar.
 - **Consequência:** o ingestor só responde 202 no aceite, e o compose passa a dar a credencial ao destino do MQD.
 
 ## <a id="r2"></a>R2 — Conferência do envelope

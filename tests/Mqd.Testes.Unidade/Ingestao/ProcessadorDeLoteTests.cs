@@ -44,6 +44,19 @@ public sealed class ProcessadorDeLoteTests
     }
 
     [Fact]
+    public void Familia_oficial_vem_da_regua()
+    {
+        var contas = EventosDeTeste.Resposta();
+        contas["family"] = "Contas";
+        var semSchema = EventosDeTeste.Resposta();
+        semSchema["family"] = "Contas";
+        semSchema["apiVersion"] = "v9";
+        var linhas = Processador().Processar([Mensagem(contas), Mensagem(semSchema)]);
+        Assert.Equal("accounts", linhas.Validacoes[0]["familia"]!.GetValue<string>());
+        Assert.Equal("Contas", linhas.Validacoes[1]["familia"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void Pseudonimos_so_com_a_chave_de_implantacao()
     {
         var validacao = Assert.Single(Processador(pseudonimos: false).Processar([Mensagem(EventosDeTeste.Resposta())]).Validacoes);

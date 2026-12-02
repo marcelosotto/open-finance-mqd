@@ -67,6 +67,7 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
             var role = Codigos.RoleDe(Texto(evento, "role")!);
             var resultado = Validar(evento, role, fapi);
             var contraparte = role == Role.Server ? Texto(evento, "clientOrgId") : Texto(evento, "serverOrgId");
+            var familia = Familia(evento);
             var validadoEm = Milissegundos(tempo.GetUtcNow());
             var timestamp = Milissegundos(quando);
             var gravarPseudonimos = opcoes.GravarPseudonimos;
@@ -82,7 +83,7 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
                 ["client_org_id"] = Texto(evento, "clientOrgId") ?? "",
                 ["server_org_id"] = Texto(evento, "serverOrgId") ?? "",
                 ["contraparte"] = contraparte ?? "",
-                ["familia"] = Texto(evento, "family") ?? "",
+                ["familia"] = familia,
                 ["endpoint"] = Texto(evento, "endpoint") ?? "",
                 ["versao_api"] = Texto(evento, "apiVersion") ?? "",
                 ["regua_id"] = resultado.ReguaId,
@@ -112,7 +113,7 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
                 ["timestamp"] = timestamp,
                 ["role"] = Codigos.De(role),
                 ["contraparte"] = contraparte ?? "",
-                ["familia"] = Texto(evento, "family") ?? "",
+                ["familia"] = familia,
                 ["endpoint"] = Texto(evento, "endpoint") ?? "",
                 ["versao_api"] = Texto(evento, "apiVersion") ?? "",
                 ["origem_regra"] = Codigos.De(e.Origem),
@@ -149,6 +150,19 @@ public sealed class ProcessadorDeLote(IReguaAtiva regua, string commitDasSpecs, 
             BodyBytes = evento.TryGetProperty("bodyBytes", out var tamanho) && tamanho.TryGetInt64(out var bytes) ? bytes : 0,
             BodySkipReason = Texto(evento, "bodySkipReason"),
         });
+    }
+
+    /// <summary>
+    /// A família oficial do endpoint, da régua (<c>accounts</c>), quando há schema; senão, a que veio no evento. A
+    /// biblioteca de captura manda o nome do catálogo dela (<c>Contas</c>), e o contrato da API e o BFF usam o oficial.
+    /// </summary>
+    private string Familia(JsonElement evento)
+    {
+        var endpoint = Texto(evento, "endpoint") ?? "";
+        var oficial = endpoint.StartsWith("/open-banking/", StringComparison.Ordinal) && !endpoint.Contains('?', StringComparison.Ordinal)
+            ? regua.Buscar(new EndpointTemplate(endpoint), Texto(evento, "apiVersion") ?? "")?.Family
+            : null;
+        return oficial ?? Texto(evento, "family") ?? "";
     }
 
     /// <summary>O corpo vem como JSON embutido; um texto é tratado como o corpo cru, para dar <c>not_json</c> quando for.</summary>
