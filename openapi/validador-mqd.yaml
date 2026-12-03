@@ -349,7 +349,7 @@ paths:
         - $ref: '#/components/parameters/Perfil'
       responses:
         '200':
-          description: Evidência, com `Content-Disposition: attachment`
+          description: 'Evidência, com `Content-Disposition: attachment`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Evidencia' }
