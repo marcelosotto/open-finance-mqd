@@ -91,12 +91,14 @@ public static class Composicao
         {
             servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoEmMemoria>();
             servicos.TryAddSingleton<Reprocessamento.IRepositorioDeReprocessamentos, Reprocessamento.ReprocessamentosEmMemoria>();
+            servicos.TryAddSingleton<RetornoOficial.IRepositorioDoRetorno, RetornoOficial.RetornoEmMemoria>();
         }
         else
         {
             servicos.TryAddSingleton<MongoDB.Driver.IMongoClient>(_ => new MongoDB.Driver.MongoClient(opcoes.Mongo.Conexao));
             servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoNoMongo>();
             servicos.TryAddSingleton<Reprocessamento.IRepositorioDeReprocessamentos, Reprocessamento.ReprocessamentosNoMongo>();
+            servicos.TryAddSingleton<RetornoOficial.IRepositorioDoRetorno, RetornoOficial.RetornoNoMongo>();
         }
 
         servicos.TryAddSingleton<ConfiguracaoVigente>();
@@ -109,7 +111,9 @@ public static class Composicao
         servicos.TryAddSingleton<ILeituraDeIndicadores, LeituraDeIndicadores>();
         servicos.AddHttpClient<IClienteOficial, ClienteOficialNoPrometheus>(c => c.Timeout = TimeSpan.FromSeconds(5));
         servicos.TryAddSingleton<ILagDoLog, LagNoKafka>();
+        servicos.TryAddSingleton<IFonteDoIr, RetornoOficial.FonteDoIr>();
         servicos.TryAddSingleton<ServicoDeIndicadores>();
+        servicos.TryAddSingleton<RetornoOficial.ServicoDoRetorno>();
         if (opcoes.Mongo.Conexao.Length == 0)
         {
             servicos.TryAddSingleton<IRepositorioDeEstado, RepositorioEmMemoria>();

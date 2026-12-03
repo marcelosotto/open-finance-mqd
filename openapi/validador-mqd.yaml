@@ -525,7 +525,15 @@ paths:
         - $ref: '#/components/parameters/Usuario'
         - $ref: '#/components/parameters/Perfil'
       responses:
-        '200': { description: Página de retornos }
+        '200':
+          description: Página de retornos, do mais recente ao mais antigo, sem o arquivo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/RetornoOficial' } }
+                  proximoCursor: { type: [string, 'null'] }
     post:
       tags: [Operação]
       operationId: carregarRetornoOficial
@@ -546,8 +554,83 @@ paths:
                 arquivo: { type: string, contentMediaType: application/octet-stream }
                 tipo: { type: string, enum: [tickets, iqd] }
       responses:
-        '201': { description: Arquivo aceito e guardado }
+        '201':
+          description: Arquivo aceito e guardado como veio, com o resumo (tickets ligados ou a conciliação do mês)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RetornoOficial' }
+        '409': { $ref: '#/components/responses/Problema' }
+        '415': { $ref: '#/components/responses/Problema' }
         '422': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/retornos-oficiais/{id}/arquivo:
+    get:
+      tags: [Operação]
+      operationId: obterArquivoDoRetorno
+      summary: O arquivo como veio, com o SHA-256 em X-Sha256 (RN70)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+      responses:
+        '200':
+          description: Os bytes originais
+          content:
+            application/octet-stream:
+              schema: { type: string, contentMediaType: application/octet-stream }
+        '404': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/retornos-oficiais/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Operação]
+      operationId: editarRetorno
+      summary: Não existe; o retorno é imutável (RN70)
+      responses:
+        '405': { $ref: '#/components/responses/Problema' }
+    delete:
+      tags: [Operação]
+      operationId: apagarRetorno
+      summary: Não existe; o retorno é imutável (RN70)
+      responses:
+        '405': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/conciliacoes/{mes}:
+    parameters:
+      - { name: mes, in: path, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+    get:
+      tags: [Operação]
+      operationId: obterConciliacao
+      summary: A conciliação do mês e os itens abertos (UC10, RN72)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+      responses:
+        '200':
+          description: Conciliação
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conciliacao' }
+        '404': { $ref: '#/components/responses/Problema' }
+    post:
+      tags: [Operação]
+      operationId: conciliar
+      summary: Roda a conciliação de novo com o IQD oficial já registrado; itens abertos não se repetem
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - $ref: '#/components/parameters/Motivo'
+      responses:
+        '200':
+          description: Conciliação nova
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conciliacao' }
+        '404': { $ref: '#/components/responses/Problema' }
 
   /api/v1/reprocessamentos:
     post:
@@ -885,6 +968,53 @@ components:
         atualizadoEm: { type: string, format: date-time }
         evidencia: { type: object, additionalProperties: true, description: RN68 }
         versao: { type: string, description: ETag do alerta }
+
+    RetornoOficial:
+      type: object
+      properties:
+        id: { type: string }
+        tipo: { type: string, enum: [tickets, iqd] }
+        periodo: { type: string, description: 'O mês do IQD (AAAA-MM) ou as datas de emissão dos tickets' }
+        sha256: { type: string }
+        nomeDoArquivo: { type: string }
+        tamanho: { type: integer }
+        linhas: { type: integer }
+        registradoPor: { type: string }
+        em: { type: string, format: date-time }
+        resumo: { type: [object, 'null'], additionalProperties: true, description: Só na carga }
+
+    Conciliacao:
+      type: object
+      properties:
+        mes: { type: string }
+        em: { type: string, format: date-time }
+        iqdOficial: { type: number }
+        iqdPrevia: { type: [number, 'null'] }
+        familias:
+          type: array
+          items:
+            type: object
+            properties:
+              family: { type: string }
+              icOficial: { type: number }
+              icPrevia: { type: [number, 'null'] }
+              diferencaDeIcEmPontos: { type: [number, 'null'], description: '(prévia − oficial) × 100' }
+              iqfOficial: { type: number }
+              iqfPrevia: { type: [number, 'null'] }
+              pedeCalibragem: { type: boolean, description: Acima de 1 ponto ou sem prévia (RN72, PA10) }
+        itens:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              tipo: { type: string, enum: [calibragem, investigacao] }
+              mes: { type: string }
+              family: { type: [string, 'null'] }
+              ticket: { type: [string, 'null'] }
+              motivo: { type: string }
+              situacao: { type: string }
+              em: { type: string, format: date-time }
 
     Reprocessamento:
       type: object

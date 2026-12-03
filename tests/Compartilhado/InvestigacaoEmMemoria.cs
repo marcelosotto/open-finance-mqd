@@ -262,6 +262,8 @@ internal sealed class ApiEmMemoria : IDisposable
 
     public Mqd.Servico.Reprocessamento.ReprocessamentosEmMemoria Reprocessamentos { get; } = new();
 
+    public Mqd.Servico.RetornoOficial.RetornoEmMemoria Retorno { get; } = new();
+
     public Mqd.Servico.Reprocessamento.ExecutorDeReprocessamentos Executor { get; }
 
     public void Dispose() => _fabrica.Dispose();
@@ -281,7 +283,17 @@ internal sealed class ApiEmMemoria : IDisposable
         return await Worker.Gravar(mensagens, CancellationToken.None);
     }
 
-    public async Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Pedir(HttpMethod metodo, string caminho, JsonNode? corpo = null, IReadOnlyDictionary<string, string>? cabecalhos = null)
+    public Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Pedir(HttpMethod metodo, string caminho, JsonNode? corpo = null, IReadOnlyDictionary<string, string>? cabecalhos = null) =>
+        Enviar(metodo, caminho, corpo is null ? null : new StringContent(corpo.ToJsonString(), Encoding.UTF8, "application/json"), cabecalhos);
+
+    /// <summary>O arquivo do retorno oficial em <c>multipart/form-data</c>, como o BFF envia.</summary>
+    public Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> EnviarArquivo(string tipo, byte[] arquivo, string nome = "retorno.csv")
+    {
+        var formulario = new MultipartFormDataContent { { new StringContent(tipo), "tipo" }, { new ByteArrayContent(arquivo), "arquivo", nome } };
+        return Enviar(HttpMethod.Post, "/api/v1/retornos-oficiais", formulario, new Dictionary<string, string> { ["X-Motivo"] = "retorno da semana" });
+    }
+
+    public async Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Enviar(HttpMethod metodo, string caminho, HttpContent? conteudo, IReadOnlyDictionary<string, string>? cabecalhos = null)
     {
         using var cliente = _fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", EventosDeTeste.Token);
@@ -295,14 +307,11 @@ internal sealed class ApiEmMemoria : IDisposable
             pedido.Headers.TryAddWithoutValidation(nome, valor);
         }
 
-        if (corpo is not null)
-        {
-            pedido.Content = new StringContent(corpo.ToJsonString(), Encoding.UTF8, "application/json");
-        }
-
+        pedido.Content = conteudo;
         var resposta = await cliente.SendAsync(pedido, CancellationToken.None);
         var texto = await resposta.Content.ReadAsStringAsync(CancellationToken.None);
-        return (resposta.StatusCode, texto.Length > 0 ? JsonNode.Parse(texto) : null, resposta);
+        var json = resposta.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.Ordinal) == true && texto.Length > 0 ? JsonNode.Parse(texto) : null;
+        return (resposta.StatusCode, json, resposta);
     }
 
     private sealed class LagFixo : ILagDoLog
@@ -332,6 +341,7 @@ internal sealed class ApiEmMemoria : IDisposable
                 s.AddSingleton(api.Catalogo);
                 s.AddSingleton(api.Vigente);
                 s.AddSingleton<Mqd.Servico.Reprocessamento.IRepositorioDeReprocessamentos>(api.Reprocessamentos);
+                s.AddSingleton<Mqd.Servico.RetornoOficial.IRepositorioDoRetorno>(api.Retorno);
             });
         }
     }

@@ -21,7 +21,7 @@ namespace Mqd.Servico.Api;
 public static class RotasDaInvestigacao
 {
     public const string AvisoDeAmostraExpirada = "amostra expirada";
-    public const string AvisoDosTickets = "tickets entram com o retorno oficial";
+    public const string AvisoDosTickets = "nenhum ticket do retorno oficial ligado aos erros";
     public static readonly TimeSpan JanelaDasInteracoes = TimeSpan.FromHours(24);
     public static readonly TimeSpan JanelaMaximaDaEvidencia = TimeSpan.FromDays(92);
 
@@ -125,7 +125,7 @@ public static class RotasDaInvestigacao
     }
 
     /// <summary>A evidência da família no período (RN74): série do IC, erros, primeira evidência, correção e tickets.</summary>
-    private static async Task<IResult> Evidencia(string? family, DateTimeOffset? de, DateTimeOffset? ate, HttpContext contexto, ILeituraDeIndicadores indicadores, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, TimeProvider tempo)
+    private static async Task<IResult> Evidencia(string? family, DateTimeOffset? de, DateTimeOffset? ate, HttpContext contexto, ILeituraDeIndicadores indicadores, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, RetornoOficial.IRepositorioDoRetorno retorno, TimeProvider tempo)
     {
         if (string.IsNullOrEmpty(family) || de is not { } inicio || ate is not { } fim || fim <= inicio || fim - inicio > JanelaMaximaDaEvidencia)
         {
@@ -137,6 +137,8 @@ public static class RotasDaInvestigacao
             var serie = await indicadores.Serie(new CorteDosIndicadores(Familia: family, SoPrevia: true), inicio, fim, porDia: true, contexto.RequestAborted).ConfigureAwait(false);
             var erros = await leitura.ErrosDaFamilia(Codigos.De(Role.Server), family, inicio, fim, contexto.RequestAborted).ConfigureAwait(false);
             var situacoes = await estado.Erros(contexto.RequestAborted).ConfigureAwait(false);
+            var chaves = erros.Select(e => e.Erro.Chave).ToHashSet(StringComparer.Ordinal);
+            var tickets = (await retorno.Tickets(contexto.RequestAborted).ConfigureAwait(false)).Where(t => t.ErrosLigados.Any(chaves.Contains)).OrderBy(t => t.Ticket.EmitidoEm).ToList();
             var agora = tempo.GetUtcNow();
             contexto.Response.Headers.ContentDisposition = string.Create(CultureInfo.InvariantCulture, $"attachment; filename=\"evidencia-{family}-{inicio.UtcDateTime:yyyyMMdd}-{fim.UtcDateTime:yyyyMMdd}.json\"");
             return Results.Json(new JsonObject
@@ -153,8 +155,20 @@ public static class RotasDaInvestigacao
                     ["ic"] = p.Contagem.Ic is { } ic ? Math.Round(ic, 4) : null,
                 })]),
                 ["erros"] = new JsonArray([.. erros.Select(e => (JsonNode)Item(e, situacoes.GetValueOrDefault(e.Erro.Chave), agora))]),
-                ["tickets"] = new JsonArray(),
-                ["avisos"] = new JsonArray(AvisoDosTickets),
+                ["tickets"] = new JsonArray([.. tickets.Select(t => (JsonNode)new JsonObject
+                {
+                    ["codigo"] = t.Ticket.Codigo,
+                    ["family"] = t.Ticket.Familia,
+                    ["endpoint"] = t.Ticket.Endpoint,
+                    ["campo"] = t.Ticket.Campo,
+                    ["tipoOficial"] = t.Ticket.TipoOficial,
+                    ["emitidoEm"] = FormatoDoAlerta.Instante(t.Ticket.EmitidoEm),
+                    ["prazo"] = FormatoDoAlerta.Instante(t.Ticket.Prazo),
+                    ["resolvidoEm"] = t.Ticket.ResolvidoEm is { } resolvido ? FormatoDoAlerta.Instante(resolvido) : null,
+                    ["noPrazo"] = t.Ticket.NoPrazo,
+                    ["errosLigados"] = new JsonArray([.. t.ErrosLigados.Where(chaves.Contains).Select(c => (JsonNode)c)]),
+                })]),
+                ["avisos"] = tickets.Count == 0 ? new JsonArray(AvisoDosTickets) : new JsonArray(),
             });
         }).ConfigureAwait(false);
     }
