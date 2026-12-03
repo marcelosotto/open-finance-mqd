@@ -122,7 +122,7 @@ Relacionados: [casos de uso](casos-de-uso/README.md) · [requisitos](requisitos.
 ## API do back-office
 | ID | Regra | Origem |
 |---|---|---|
-| <a id="rn82"></a>RN82 | **Quem chama e o histórico.** A API do Validador MQD só aceita o BFF do back-office, por token de serviço ou mTLS interno. Todo pedido traz `X-Correlation-Id`, `X-Usuario` e `X-Perfil`; toda escrita traz também `X-Motivo` e, quando houver aprovação, `X-Aprovador` e `X-Proposta-Id`. O histórico grava esses valores com o antes e o depois. | Produto ([ADR-009](../05-adr/ADR-009-api-para-o-back-office.md)) |
+| <a id="rn82"></a>RN82 | **Quem chama e o histórico.** A API do Validador MQD só aceita o BFF do back-office, por token de serviço ou mTLS interno. Todo pedido traz `X-Correlation-Id`, `X-Usuario` e `X-Perfil`; toda escrita traz também `X-Motivo` e, quando houver aprovação, `X-Aprovador` e `X-Proposta-Id`. Texto com acento em `X-Motivo` e `X-Aprovador` chega codificado por percentual (UTF-8, RFC 3986), como o BFF manda a todos os módulos, e é decodificado antes do histórico. O histórico grava esses valores com o antes e o depois. | Produto ([ADR-009](../05-adr/ADR-009-api-para-o-back-office.md)) |
 | <a id="rn83"></a>RN83 | **Concorrência.** Configuração, régua e alerta saem com `ETag`. Uma escrita sem `If-Match` responde 428; com uma versão que já mudou, 412. | Produto |
 | <a id="rn84"></a>RN84 | **Busca por pseudônimo.** `documentHash` e `accountHash` só chegam no corpo de um `POST` de consulta, nunca na URL, e esse corpo não vai para o log. O histórico registra quem buscou, o tipo de critério e quantas linhas voltaram, sem o hash. A janela máxima é de 90 dias. Nenhuma resposta traz documento ou conta em claro. | Produto ([PR05](../00-visao-geral/premissas.md#pr05)) |
 

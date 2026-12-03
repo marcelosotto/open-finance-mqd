@@ -28,6 +28,20 @@ public sealed class BackOfficeTests : IDisposable
     }
 
     [Fact]
+    public async Task Motivo_codificado_por_percentual_chega_decodificado_ao_historico()
+    {
+        _api.Avaliacao.Opcoes.AcessoAoCorpoBruto = true;
+        var evento = EventosDeTeste.Resposta();
+        await _api.Gravar(Agora.AddHours(-1), evento);
+
+        await _api.Pedir(HttpMethod.Post, $"/api/v1/respostas/{evento["fapiInteractionId"]}/corpo-bruto", Pedido(), Engenharia(Uri.EscapeDataString("análise do incidente")));
+
+        var item = Assert.Single((await _api.Pedir(HttpMethod.Get, "/api/v1/configuracao/historico")).Corpo!["itens"]!.AsArray())!;
+        Assert.Equal("análise do incidente", item["motivo"]!.GetValue<string>());
+        Assert.Equal("100%", Mqd.Servico.Api.QuemPede.Decodificado("100%"));
+    }
+
+    [Fact]
     public async Task Corpo_bruto_ligado_recusa_sem_motivo_sem_justificativa_e_sem_resposta()
     {
         _api.Avaliacao.Opcoes.AcessoAoCorpoBruto = true;
