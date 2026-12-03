@@ -157,8 +157,8 @@ Todos começam como **Rascunho**.
 - **Ator:** Analista
 - **Objetivo:** ver onde a qualidade piorou.
 - **Fluxo principal:**
-  1. Escolhe período, papel, família e origem.
-  2. Vê IC, cobertura e conformidade ampliada por hora.
+  1. Escolhe período, papel, família e origem. O período é qualquer janela de até 90 dias, com início e fim em data e hora (a de 5 minutos serve para ver só a massa de teste que acabou de chegar), ou o mês inteiro (spec 013).
+  2. Vê IC, cobertura e conformidade ampliada por minuto, por hora ou por dia, e a nota de cada transmissora no período.
   3. Vê o mapa de endpoint × instituição e a lista de campos com erro.
   4. Vê os erros novos e os resolvidos.
 - **Regras:** [RN50](../regras-de-negocio.md#rn50) a [RN52](../regras-de-negocio.md#rn52), [RN55](../regras-de-negocio.md#rn55) a [RN62](../regras-de-negocio.md#rn62).
@@ -191,7 +191,7 @@ Todos começam como **Rascunho**.
 - **Objetivo:** chegar da queda do indicador ao payload que causou o erro.
 - **Fluxo principal:**
   1. Parte de um campo com erro, de um alerta ou de um `x-fapi-interaction-id`.
-  2. Vê o esperado, o valor mascarado, o caminho real, a primeira e a última vez e as instituições afetadas.
+  2. Vê o esperado, o valor mascarado, o caminho real, a primeira e a última vez e as instituições afetadas. Com um período escolhido, as respostas, a primeira e a última vez, as afetadas e os exemplos contam só o período; sem ocorrência nele, o erro não aparece (spec 013).
   3. Abre a resposta, com o payload mascarado e o trecho inválido destacado.
 - **Fluxo alternativo — amostra expirada ou não guardada:** mostra os erros sem o payload e avisa ([RN43](../regras-de-negocio.md#rn43), [RN44](../regras-de-negocio.md#rn44)).
 - **Regras:** [RN25](../regras-de-negocio.md#rn25), [RN29](../regras-de-negocio.md#rn29), [RN42](../regras-de-negocio.md#rn42), [RN62](../regras-de-negocio.md#rn62).
