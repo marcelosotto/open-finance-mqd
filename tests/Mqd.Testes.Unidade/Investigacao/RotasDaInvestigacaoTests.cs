@@ -78,6 +78,30 @@ public sealed class RotasDaInvestigacaoTests : IDisposable
         Assert.Null(PartesDaChave.Ler("@@@"));
     }
 
+    /// <summary>Spec 013: o detalhe do erro contado só no período do seletor.</summary>
+    [Fact]
+    public async Task O_erro_no_periodo_conta_so_as_ocorrencias_dele()
+    {
+        var primeira = Invalida();
+        await _api.Gravar(Agora.AddHours(-3), primeira);
+        await _api.Gravar(Agora.AddHours(-1), Invalida(), Invalida(OutraTransmissora));
+        var chave = await ChaveDoAmount();
+        string Instante(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+
+        var (_, antigo, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros/{chave}?de={Instante(Agora.AddHours(-4))}&ate={Instante(Agora.AddHours(-2))}");
+        Assert.Equal((1, primeira["fapiInteractionId"]!.GetValue<string>()), (antigo!["respostas"]!.GetValue<int>(), antigo["primeiraEvidencia"]!.GetValue<string>()));
+        Assert.Equal([EventosDeTeste.BancoBeta], antigo["instituicoesAfetadas"]!.AsArray().Select(a => a!.GetValue<string>()));
+        Assert.Equal([1], antigo["interacoesPorHora"]!.AsArray().Select(h => h!["fapiInteractionIds"]!.AsArray().Count));
+
+        var (_, recente, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros/{chave}?de={Instante(Agora.AddHours(-2))}");
+        Assert.Equal(1, recente!["respostas"]!.GetValue<int>());
+        Assert.Equal([EventosDeTeste.BancoBeta, OutraTransmissora], recente["instituicoesAfetadas"]!.AsArray().Select(a => a!.GetValue<string>()));
+
+        var (status, vazio, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros/{chave}?de={Instante(Agora.AddMinutes(-30))}&ate={Instante(Agora)}");
+        Assert.Equal((HttpStatusCode.NotFound, "Erro sem ocorrência no período"), (status, vazio!["title"]!.GetValue<string>()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.Pedir(HttpMethod.Get, $"/api/v1/erros/{chave}?de={Instante(Agora)}&ate={Instante(Agora.AddHours(-1))}")).Status);
+    }
+
     [Fact]
     public async Task O_corpo_sai_da_amostra_com_os_destaques_e_sem_cache()
     {

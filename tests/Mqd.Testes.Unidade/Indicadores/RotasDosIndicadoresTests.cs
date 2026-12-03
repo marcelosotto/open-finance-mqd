@@ -99,7 +99,30 @@ public sealed class RotasDosIndicadoresTests : IDisposable
         Assert.Equal(1.0, saude["cobertura"]!.GetValue<double>());
     }
 
+    /// <summary>Spec 013: o período curto do seletor, nas instituições e na série por minuto.</summary>
+    [Fact]
+    public async Task Instituicoes_no_periodo_e_serie_por_minuto()
+    {
+        _avaliacao.Volume("CLIENT", EventosDeTeste.BancoBeta, "accounts", "/contas", 50, 5, Agora.AddMinutes(-10));
+        string Instante(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+
+        var (status, ultimos15, _) = await Pedir(HttpMethod.Get, $"/api/v1/instituicoes?role=CLIENT&de={Instante(Agora.AddMinutes(-15))}&ate={Instante(Agora)}");
+        Assert.Equal(HttpStatusCode.OK, status);
+        var beta = Assert.Single(ultimos15!["itens"]!.AsArray());
+        Assert.Equal((50, Agora.AddMinutes(-15)), (beta!["validadas"]!.GetValue<int>(), DateTimeOffset.Parse(beta["periodo"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)));
+        var (_, ultimos5, _) = await Pedir(HttpMethod.Get, $"/api/v1/instituicoes?role=CLIENT&mes=2026-12&de={Instante(Agora.AddMinutes(-5))}&ate={Instante(Agora)}");
+        Assert.Empty(ultimos5!["itens"]!.AsArray());
+
+        var (_, porMinuto, _) = await Pedir(HttpMethod.Get, "/api/v1/indicadores/conformidade?role=CLIENT&granularidade=minuto");
+        var minuto = Assert.Single(porMinuto!["itens"]!.AsArray());
+        Assert.Equal(Agora.AddMinutes(-10), DateTimeOffset.Parse(minuto!["periodo"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [Theory]
+    [InlineData("/api/v1/instituicoes?role=CLIENT&de=2026-12-10T00:00:00Z")]
+    [InlineData("/api/v1/instituicoes?role=CLIENT&ate=2026-12-10T00:00:00Z")]
+    [InlineData("/api/v1/instituicoes?role=CLIENT&de=2026-12-10T00:00:00Z&ate=2026-12-10T00:00:00Z")]
+    [InlineData("/api/v1/instituicoes?role=CLIENT&de=2026-01-01T00:00:00Z&ate=2026-12-10T00:00:00Z")]
     [InlineData("/api/v1/indicadores/previa-iqd")]
     [InlineData("/api/v1/indicadores/previa-iqd?mes=2026-13")]
     [InlineData("/api/v1/indicadores/conformidade?role=X")]

@@ -118,19 +118,22 @@ internal sealed class InvestigacaoEmMemoria(GravadorEmMemoria gravador, TimeProv
 {
     private static readonly string[] ColunasDaChave = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
 
-    public Task<ErroDetalhado?> Erro(PartesDaChave partes, CancellationToken cancelamento) =>
-        Task.FromResult(Agregados(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte).FirstOrDefault());
+    public Task<ErroDetalhado?> Erro(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento) =>
+        Task.FromResult(Agregados(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte && NoPeriodo(l, de, ate)).FirstOrDefault());
+
+    private static bool NoPeriodo(JsonObject linha, DateTimeOffset? de, DateTimeOffset? ate) =>
+        (de is null || LinhasEmMemoria.Instante(linha, "timestamp") >= de) && (ate is null || LinhasEmMemoria.Instante(linha, "timestamp") < ate);
 
     public Task<IReadOnlyList<ErroDetalhado>> ErrosDaFamilia(string role, string familia, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<ErroDetalhado>>([.. Agregados(l => LinhasEmMemoria.Texto(l, "role") == role && LinhasEmMemoria.Texto(l, "familia") == familia
             && LinhasEmMemoria.Instante(l, "timestamp") >= de && LinhasEmMemoria.Instante(l, "timestamp") < ate).OrderBy(e => e.Erro.PrimeiraVez)]);
 
-    public Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, CancellationToken cancelamento) =>
-        Task.FromResult<IReadOnlyList<string>>([.. Erros().Where(l => Da(partes, l)).Select(l => LinhasEmMemoria.Texto(l, "contraparte")).Distinct().Order(StringComparer.Ordinal)]);
+    public Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Erros().Where(l => Da(partes, l) && NoPeriodo(l, de, ate)).Select(l => LinhasEmMemoria.Texto(l, "contraparte")).Distinct().Order(StringComparer.Ordinal)]);
 
     public Task<IReadOnlyList<(DateTimeOffset Hora, IReadOnlyList<string> Ids)>> InteracoesPorHora(PartesDaChave partes, DateTimeOffset de, DateTimeOffset ate, int porHora, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<(DateTimeOffset, IReadOnlyList<string>)>>([.. LinhasEmMemoria.Finais(gravador, "xfapi_por_erro", "role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial", "hora", "trace_id")
-            .Where(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte && LinhasEmMemoria.Instante(l, "hora") >= de && LinhasEmMemoria.Instante(l, "hora") < ate)
+            .Where(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte && LinhasEmMemoria.Instante(l, "timestamp") >= de && LinhasEmMemoria.Instante(l, "timestamp") < ate)
             .GroupBy(l => LinhasEmMemoria.Instante(l, "hora"))
             .OrderByDescending(g => g.Key)
             .Select(g => (g.Key, (IReadOnlyList<string>)[.. g.OrderByDescending(l => LinhasEmMemoria.Instante(l, "timestamp")).Take(porHora).Select(l => LinhasEmMemoria.Texto(l, "trace_id"))]))]);

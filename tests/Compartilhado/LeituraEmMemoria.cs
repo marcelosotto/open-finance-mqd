@@ -12,12 +12,17 @@ namespace Mqd.Testes;
 /// </summary>
 internal sealed class LeituraEmMemoria(GravadorEmMemoria gravador, string ambienteDaPrevia = "producao") : ILeituraDeIndicadores
 {
-    public Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, bool porDia, CancellationToken cancelamento) =>
+    public Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, Granularidade granularidade, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<(DateTimeOffset, Contagem)>>([.. Validacoes(corte, de, ate)
             .GroupBy(l =>
             {
                 var t = Instante(l, "timestamp");
-                return porDia ? new DateTimeOffset(t.Year, t.Month, t.Day, 0, 0, 0, TimeSpan.Zero) : new DateTimeOffset(t.Year, t.Month, t.Day, t.Hour, 0, 0, TimeSpan.Zero);
+                return granularidade switch
+                {
+                    Granularidade.Dia => new DateTimeOffset(t.Year, t.Month, t.Day, 0, 0, 0, TimeSpan.Zero),
+                    Granularidade.Minuto => new DateTimeOffset(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0, TimeSpan.Zero),
+                    _ => new DateTimeOffset(t.Year, t.Month, t.Day, t.Hour, 0, 0, TimeSpan.Zero),
+                };
             })
             .OrderBy(g => g.Key)
             .Select(g => (g.Key, Contar(g)))]);

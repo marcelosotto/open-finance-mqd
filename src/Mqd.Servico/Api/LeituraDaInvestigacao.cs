@@ -37,13 +37,14 @@ public sealed record PosicaoDaResposta(string TraceId, string Role, DateTimeOffs
 /// <summary>As leituras da investigação (UC08) e da exportação (UC13).</summary>
 public interface ILeituraDaInvestigacao
 {
-    Task<ErroDetalhado?> Erro(PartesDaChave partes, CancellationToken cancelamento);
+    /// <summary>O erro agregado; com <paramref name="de"/> e <paramref name="ate"/>, só as ocorrências do período (spec 013).</summary>
+    Task<ErroDetalhado?> Erro(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento);
 
     /// <summary>Os erros do papel e da família com ocorrência no período, agregados por chave.</summary>
     Task<IReadOnlyList<ErroDetalhado>> ErrosDaFamilia(string role, string familia, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancelamento);
 
-    /// <summary>As contrapartes com o mesmo erro: papel, endpoint, origem, campo e tipo.</summary>
-    Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, CancellationToken cancelamento);
+    /// <summary>As contrapartes com o mesmo erro: papel, endpoint, origem, campo e tipo; no período, quando informado.</summary>
+    Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento);
 
     /// <summary>Até <paramref name="porHora"/> <c>x-fapi-interaction-id</c> por hora, da mais recente à mais antiga (RN29).</summary>
     Task<IReadOnlyList<(DateTimeOffset Hora, IReadOnlyList<string> Ids)>> InteracoesPorHora(PartesDaChave partes, DateTimeOffset de, DateTimeOffset ate, int porHora, CancellationToken cancelamento);
@@ -102,18 +103,19 @@ public sealed class LeituraDaInvestigacao(ClienteClickHouse clickHouse) : ILeitu
                argMax(caminho_exemplo, timestamp) AS caminho, uniqExact(trace_id) AS respostas, sum(ocorrencias) AS total_de_ocorrencias
         """;
 
-    public async Task<ErroDetalhado?> Erro(PartesDaChave partes, CancellationToken cancelamento)
+    public async Task<ErroDetalhado?> Erro(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento)
     {
         ArgumentNullException.ThrowIfNull(partes);
+        var parametros = Parametros(partes);
         var linhas = await clickHouse.Consultar(
             $"""
             {Agregado}
             FROM {clickHouse.Banco}.erros_validacao FINAL
             WHERE role = {"{role:String}"} AND contraparte = {"{contraparte:String}"} AND endpoint = {"{endpoint:String}"}
-              AND origem_regra = {"{origem:String}"} AND campo = {"{campo:String}"} AND tipo_oficial = {"{tipo:String}"}
+              AND origem_regra = {"{origem:String}"} AND campo = {"{campo:String}"} AND tipo_oficial = {"{tipo:String}"}{NoPeriodo(parametros, de, ate)}
             GROUP BY role, contraparte, endpoint, origem_regra, campo, tipo_oficial
             """,
-            Parametros(partes),
+            parametros,
             cancelamento).ConfigureAwait(false);
         return linhas.Count == 0 ? null : Detalhado(linhas[0]);
     }
@@ -134,17 +136,18 @@ public sealed class LeituraDaInvestigacao(ClienteClickHouse clickHouse) : ILeitu
         return [.. linhas.Select(Detalhado)];
     }
 
-    public async Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, CancellationToken cancelamento)
+    public async Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, DateTimeOffset? de, DateTimeOffset? ate, CancellationToken cancelamento)
     {
         ArgumentNullException.ThrowIfNull(partes);
+        var parametros = Parametros(partes);
         var linhas = await clickHouse.Consultar(
             $"""
             SELECT DISTINCT contraparte FROM {clickHouse.Banco}.erros_validacao FINAL
             WHERE role = {"{role:String}"} AND endpoint = {"{endpoint:String}"} AND origem_regra = {"{origem:String}"}
-              AND campo = {"{campo:String}"} AND tipo_oficial = {"{tipo:String}"}
+              AND campo = {"{campo:String}"} AND tipo_oficial = {"{tipo:String}"}{NoPeriodo(parametros, de, ate)}
             ORDER BY contraparte
             """,
-            Parametros(partes),
+            parametros,
             cancelamento).ConfigureAwait(false);
         return [.. linhas.Select(l => Texto(l, "contraparte"))];
     }
@@ -162,7 +165,8 @@ public sealed class LeituraDaInvestigacao(ClienteClickHouse clickHouse) : ILeitu
                 SELECT hora, trace_id FROM {clickHouse.Banco}.xfapi_por_erro FINAL
                 WHERE role = {"{role:String}"} AND contraparte = {"{contraparte:String}"} AND endpoint = {"{endpoint:String}"}
                   AND origem_regra = {"{origem:String}"} AND campo = {"{campo:String}"} AND tipo_oficial = {"{tipo:String}"}
-                  AND hora >= parseDateTimeBestEffort({"{de:String}"}, 'UTC') AND hora < parseDateTimeBestEffort({"{ate:String}"}, 'UTC')
+                  AND hora >= toStartOfHour(parseDateTimeBestEffort({"{de:String}"}, 'UTC')) AND hora < parseDateTimeBestEffort({"{ate:String}"}, 'UTC')
+                  AND timestamp >= parseDateTime64BestEffort({"{de:String}"}, 3, 'UTC') AND timestamp < parseDateTime64BestEffort({"{ate:String}"}, 3, 'UTC')
                 ORDER BY timestamp DESC
             )
             GROUP BY h ORDER BY h DESC
@@ -170,6 +174,25 @@ public sealed class LeituraDaInvestigacao(ClienteClickHouse clickHouse) : ILeitu
             parametros,
             cancelamento).ConfigureAwait(false);
         return [.. linhas.Select(l => (DateTimeOffset.FromUnixTimeSeconds(ClienteClickHouse.Inteiro(l["h"])), (IReadOnlyList<string>)[.. l["ids"]!.AsArray().Select(i => i!.GetValue<string>())]))];
+    }
+
+    /// <summary>O filtro do período nas ocorrências, quando informado (spec 013).</summary>
+    private static string NoPeriodo(Dictionary<string, string> parametros, DateTimeOffset? de, DateTimeOffset? ate)
+    {
+        var filtro = "";
+        if (de is { } inicio)
+        {
+            parametros["de"] = Data(inicio);
+            filtro += " AND timestamp >= parseDateTime64BestEffort({de:String}, 3, 'UTC')";
+        }
+
+        if (ate is { } fim)
+        {
+            parametros["ate"] = Data(fim);
+            filtro += " AND timestamp < parseDateTime64BestEffort({ate:String}, 3, 'UTC')";
+        }
+
+        return filtro;
     }
 
     public async Task<IReadOnlyList<PosicaoDaResposta>> Posicoes(string traceId, string? role, CancellationToken cancelamento)

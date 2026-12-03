@@ -41,26 +41,32 @@ public static class RotasDaInvestigacao
         return timestamp.AddDays(Math.Max(retencao.AmostrasDias, retencao.CorpoNoLogDias));
     }
 
-    private static async Task<IResult> Erro(string chave, HttpContext contexto, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, ConfiguracaoVigente vigente, TimeProvider tempo)
+    /// <summary>O erro com a evidência; com <c>de</c> e <c>ate</c>, contado só no período (spec 013).</summary>
+    private static async Task<IResult> Erro(string chave, DateTimeOffset? de, DateTimeOffset? ate, HttpContext contexto, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, ConfiguracaoVigente vigente, TimeProvider tempo)
     {
         if (PartesDaChave.Ler(chave) is not { } partes)
         {
             return NaoEncontrado(contexto, "Erro não encontrado");
         }
 
+        if (de >= ate)
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "de antes de ate");
+        }
+
         return await Tentar(contexto, async () =>
         {
-            if (await leitura.Erro(partes, contexto.RequestAborted).ConfigureAwait(false) is not { } detalhado)
+            if (await leitura.Erro(partes, de, ate, contexto.RequestAborted).ConfigureAwait(false) is not { } detalhado)
             {
-                return NaoEncontrado(contexto, "Erro não encontrado");
+                return NaoEncontrado(contexto, de is null && ate is null ? "Erro não encontrado" : "Erro sem ocorrência no período");
             }
 
             var erro = detalhado.Erro;
             var situacoes = await estado.Erros(contexto.RequestAborted).ConfigureAwait(false);
             var situacao = situacoes.GetValueOrDefault(erro.Chave);
-            var afetadas = await leitura.Contrapartes(partes, contexto.RequestAborted).ConfigureAwait(false);
+            var afetadas = await leitura.Contrapartes(partes, de, ate, contexto.RequestAborted).ConfigureAwait(false);
             var interacoes = await leitura.InteracoesPorHora(
-                partes, erro.UltimaVez - JanelaDasInteracoes, erro.UltimaVez.AddMilliseconds(1), vigente.Atual.Limites.InteracoesPorErro, contexto.RequestAborted).ConfigureAwait(false);
+                partes, de is { } inicio && inicio > erro.UltimaVez - JanelaDasInteracoes ? inicio : erro.UltimaVez - JanelaDasInteracoes, erro.UltimaVez.AddMilliseconds(1), vigente.Atual.Limites.InteracoesPorErro, contexto.RequestAborted).ConfigureAwait(false);
             var item = Item(detalhado, situacao, tempo.GetUtcNow());
             item["instituicoesAfetadas"] = new JsonArray([.. afetadas.Select(a => (JsonNode)a)]);
             item["interacoesPorHora"] = new JsonArray([.. interacoes.Select(h => (JsonNode)new JsonObject
@@ -201,7 +207,7 @@ public static class RotasDaInvestigacao
 
         return await Tentar(contexto, async () =>
         {
-            var serie = await indicadores.Serie(new CorteDosIndicadores(Familia: family, SoPrevia: true), inicio, fim, porDia: true, contexto.RequestAborted).ConfigureAwait(false);
+            var serie = await indicadores.Serie(new CorteDosIndicadores(Familia: family, SoPrevia: true), inicio, fim, Granularidade.Dia, contexto.RequestAborted).ConfigureAwait(false);
             var erros = await leitura.ErrosDaFamilia(Codigos.De(Role.Server), family, inicio, fim, contexto.RequestAborted).ConfigureAwait(false);
             var situacoes = await estado.Erros(contexto.RequestAborted).ConfigureAwait(false);
             var chaves = erros.Select(e => e.Erro.Chave).ToHashSet(StringComparer.Ordinal);

@@ -81,6 +81,17 @@ public sealed class ApiDoBackOfficeTests(Infraestrutura infra)
         var familia = Assert.Single(porFamilia["itens"]!.AsArray())!;
         Assert.Equal(("accounts", 3, 0.0), (familia["family"]!.GetValue<string>(), familia["validadas"]!.GetValue<int>(), familia["ic"]!.GetValue<double>()));
         Assert.Equal(0.95, porFamilia["limiares"]!["oficial"]!.GetValue<double>());
+
+        // Spec 013: o período curto do seletor, no ClickHouse.
+        var instituicoes = await Ler(cliente, $"/api/v1/instituicoes?role=CLIENT&de={de}&ate={ate}");
+        Assert.Contains(instituicoes["itens"]!.AsArray(), i => i!["contraparte"]!.GetValue<string>() == EventosDeTeste.BancoBeta);
+        var porMinuto = await Ler(cliente, $"/api/v1/indicadores/conformidade?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}&granularidade=minuto&de={de}&ate={ate}");
+        Assert.NotEmpty(porMinuto["itens"]!.AsArray());
+        var chave = primeiro["chave"]!.GetValue<string>();
+        var noPeriodo = await Ler(cliente, $"/api/v1/erros/{chave}?de={de}&ate={ate}");
+        Assert.Equal(3, noPeriodo["respostas"]!.GetValue<int>());
+        using var foraDoPeriodo = await cliente.GetAsync(new Uri($"/api/v1/erros/{chave}?ate={de}", UriKind.Relative), Cancelamento);
+        Assert.Equal(HttpStatusCode.NotFound, foraDoPeriodo.StatusCode);
     }
 
     private static async Task<JsonNode> Ler(HttpClient cliente, string caminho)

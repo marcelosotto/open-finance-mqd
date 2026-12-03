@@ -24,11 +24,19 @@ public static class ChaveDoErro
         Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('\u001f', partes))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
 
+/// <summary>A resolução da série: por minuto, por hora ou por dia (spec 013).</summary>
+public enum Granularidade
+{
+    Minuto,
+    Hora,
+    Dia,
+}
+
 /// <summary>As leituras dos indicadores e do avaliador.</summary>
 public interface ILeituraDeIndicadores
 {
-    /// <summary>A contagem por hora ou por dia, no corte (UC06).</summary>
-    Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, bool porDia, CancellationToken cancelamento);
+    /// <summary>A contagem por minuto, por hora ou por dia, no corte (UC06, spec 013).</summary>
+    Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, Granularidade granularidade, CancellationToken cancelamento);
 
     /// <summary>A contagem na janela, agrupada por <c>endpoint</c>, <c>contraparte</c> ou <c>familia</c>.</summary>
     Task<IReadOnlyDictionary<string, Contagem>> Agrupada(CorteDosIndicadores corte, string coluna, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancelamento);
@@ -58,10 +66,15 @@ public sealed class LeituraDeIndicadores(ClienteClickHouse clickHouse, OpcoesDoM
 
     private static readonly HashSet<string> Colunas = new(StringComparer.Ordinal) { "endpoint", "contraparte", "familia" };
 
-    public async Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, bool porDia, CancellationToken cancelamento)
+    public async Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, Granularidade granularidade, CancellationToken cancelamento)
     {
         var (filtro, parametros) = Filtro(corte, de, ate);
-        var periodo = porDia ? "toStartOfDay(timestamp)" : "toStartOfHour(timestamp)";
+        var periodo = granularidade switch
+        {
+            Granularidade.Dia => "toStartOfDay(timestamp)",
+            Granularidade.Minuto => "toStartOfMinute(timestamp)",
+            _ => "toStartOfHour(timestamp)",
+        };
         var linhas = await clickHouse.Consultar(
             $"SELECT toUnixTimestamp({periodo}) AS periodo, {Contagens} FROM {clickHouse.Banco}.validacoes FINAL WHERE {filtro} GROUP BY periodo ORDER BY periodo",
             parametros,

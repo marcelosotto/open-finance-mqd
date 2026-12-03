@@ -237,7 +237,7 @@ public sealed class AvaliadorTests
 
     private sealed class LeituraQuebrada : ILeituraDeIndicadores
     {
-        public Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, bool porDia, CancellationToken cancelamento) => throw new HttpRequestException("fora");
+        public Task<IReadOnlyList<(DateTimeOffset Periodo, Contagem Contagem)>> Serie(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate, Granularidade granularidade, CancellationToken cancelamento) => throw new HttpRequestException("fora");
 
         public Task<IReadOnlyDictionary<string, Contagem>> Agrupada(CorteDosIndicadores corte, string coluna, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancelamento) => throw new HttpRequestException("fora");
 

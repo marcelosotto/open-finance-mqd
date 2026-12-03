@@ -73,9 +73,9 @@ public static class RotasDosIndicadores
     {
         var fim = ate ?? tempo.GetUtcNow();
         var inicio = de ?? fim.AddHours(-24);
-        if (role is not (null or "CLIENT" or "SERVER") || granularidade is not (null or "hora" or "dia") || agrupar is not (null or "family" or "endpoint") || fim <= inicio || fim - inicio > JanelaMaxima)
+        if (role is not (null or "CLIENT" or "SERVER") || granularidade is not (null or "minuto" or "hora" or "dia") || agrupar is not (null or "family" or "endpoint") || fim <= inicio || fim - inicio > JanelaMaxima)
         {
-            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "role CLIENT ou SERVER, granularidade hora ou dia, agrupar family ou endpoint e janela de até 90 dias.");
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "role CLIENT ou SERVER, granularidade minuto, hora ou dia, agrupar family ou endpoint e janela de até 90 dias.");
         }
 
         var limiares = vigente.Atual.Limiares();
@@ -92,7 +92,8 @@ public static class RotasDosIndicadores
                 });
             }
 
-            var serie = await leitura.Serie(corte, inicio, fim, granularidade == "dia", contexto.RequestAborted).ConfigureAwait(false);
+            var resolucao = granularidade switch { "dia" => Granularidade.Dia, "minuto" => Granularidade.Minuto, _ => Granularidade.Hora };
+            var serie = await leitura.Serie(corte, inicio, fim, resolucao, contexto.RequestAborted).ConfigureAwait(false);
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. serie.Select(p => (JsonNode)Item(p.Periodo, role, contraparte, family, endpoint, p.Contagem, limiares))]),
@@ -111,18 +112,18 @@ public static class RotasDosIndicadores
         ["validadasMinimas"] = limiares.ValidadasMinimas,
     };
 
-    private static async Task<IResult> Instituicoes(string? role, string? mes, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente)
+    /// <summary>Por transmissora, no mês (<c>mes</c>) ou no período <c>de</c>/<c>ate</c> de até 90 dias (spec 013).</summary>
+    private static async Task<IResult> Instituicoes(string? role, string? mes, DateTimeOffset? de, DateTimeOffset? ate, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente)
     {
-        if (role != "CLIENT" || Mes(mes) is not var (ano, numero))
+        if (role != "CLIENT" || Periodo(mes, de, ate) is not var (inicio, fim))
         {
-            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "role=CLIENT e mes no formato AAAA-MM");
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "role=CLIENT e mes no formato AAAA-MM, ou de e ate com até 90 dias");
         }
 
         var limiares = vigente.Atual.Limiares();
-        var inicio = new DateTimeOffset(ano, numero, 1, 0, 0, 0, TimeSpan.Zero);
         return await Tentar(contexto, async () =>
         {
-            var porTransmissora = await leitura.Agrupada(new CorteDosIndicadores(Role: "CLIENT"), "contraparte", inicio, inicio.AddMonths(1), contexto.RequestAborted).ConfigureAwait(false);
+            var porTransmissora = await leitura.Agrupada(new CorteDosIndicadores(Role: "CLIENT"), "contraparte", inicio, fim, contexto.RequestAborted).ConfigureAwait(false);
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. porTransmissora.Select(t => (JsonNode)Item(inicio, "CLIENT", t.Key, null, null, t.Value, limiares))]),
@@ -244,6 +245,23 @@ public static class RotasDosIndicadores
         ["semaforo"] = TextosDoEstado.De(limiares.Cor(contagem)),
         ["amostraInsuficiente"] = limiares.AmostraInsuficiente(contagem),
     };
+
+    /// <summary>O período pedido: <c>de</c> e <c>ate</c> juntos, de até 90 dias, ou o mês inteiro; nulo quando não serve.</summary>
+    internal static (DateTimeOffset Inicio, DateTimeOffset Fim)? Periodo(string? mes, DateTimeOffset? de, DateTimeOffset? ate)
+    {
+        if (de is not null || ate is not null)
+        {
+            return de is { } inicio && ate is { } fim && fim > inicio && fim - inicio <= JanelaMaxima ? (inicio, fim) : null;
+        }
+
+        if (Mes(mes) is not var (ano, numero))
+        {
+            return null;
+        }
+
+        var primeiro = new DateTimeOffset(ano, numero, 1, 0, 0, 0, TimeSpan.Zero);
+        return (primeiro, primeiro.AddMonths(1));
+    }
 
     private static (int Ano, int Mes)? Mes(string? texto) =>
         DateOnly.TryParseExact(texto + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data) ? (data.Year, data.Month) : null;
