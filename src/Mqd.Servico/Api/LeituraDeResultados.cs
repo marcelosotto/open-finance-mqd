@@ -98,13 +98,21 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeitura
         {
             "timestamp >= parseDateTime64BestEffort({de:String}, 3, 'UTC')",
             "timestamp < parseDateTime64BestEffort({ate:String}, 3, 'UTC')",
-            criterio.Tipo switch
-            {
-                "documentHashes" => "has({valores:Array(String)}, concat(document_hash, '|', hmac_key_version))",
-                "accountHashes" => "has({valores:Array(String)}, concat(account_hash, '|', hmac_key_version))",
-                "consentId" => "has({valores:Array(String)}, consent_id)",
-                _ => "has({valores:Array(String)}, trace_id)",
-            },
+            // Os trace_id da chave saem de busca_validacoes, pela ordem da tabela (research R2 da spec 010, RNF14).
+            $$"""
+            (role, trace_id) IN (
+                SELECT role, trace_id FROM {{clickHouse.Banco}}.busca_validacoes
+                WHERE tipo_chave = {tipo:String}
+                  AND has({valores:Array(String)}, if(hmac_key_version = '', chave, concat(chave, '|', hmac_key_version)))
+                  AND timestamp >= parseDateTime64BestEffort({de:String}, 3, 'UTC') AND timestamp < parseDateTime64BestEffort({ate:String}, 3, 'UTC'))
+            """,
+        };
+        parametros["tipo"] = criterio.Tipo switch
+        {
+            "documentHashes" => "document_hash",
+            "accountHashes" => "account_hash",
+            "consentId" => "consent_id",
+            _ => "fapi_interaction_id",
         };
         Filtrar(filtros, parametros, "role", criterio.Role);
         return await clickHouse.Consultar(

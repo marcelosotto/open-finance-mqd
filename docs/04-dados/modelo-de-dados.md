@@ -155,7 +155,7 @@ Um banco por módulo, no ClickHouse gerenciado em BYOC, na conta de nuvem da ins
 
 **Diferença em relação à POC:** a POC tinha um único `invalid` em `quality_1h`. Aqui são duas contagens, `invalidas_schema` (para o IC) e `invalidas_total` (para a conformidade ampliada), porque uma resposta pode ter erro de cabeçalho sem ter erro de schema ([RN32](../01-requisitos/regras-de-negocio.md#rn32)).
 
-**Reprocessamento:** a linha nova tem `reprocessamento_id` e a antiga ganha `substituida = 1` (em `ReplacingMergeTree` por `trace_id` e versão). Os agregados por hora guardam `schema_hash` na chave, e a leitura escolhe o hash mais recente de cada hora ([RN76](../01-requisitos/regras-de-negocio.md#rn76)).
+**Reprocessamento:** a linha nova tem `reprocessamento_id` e o `validado_em` mais recente, e a `FINAL` de `validacoes` passa a contar só ela; a antiga, e os erros antigos da resposta, vão para `resultados_substituidos`, com a régua antiga, a nova e o reprocessamento ([RN76](../01-requisitos/regras-de-negocio.md#rn76), research R1 da [spec 008](../../specs/008-reprocessamento/research.md)). Quando as visões por hora existirem, elas guardam `schema_hash` na chave, e a leitura escolhe o hash mais recente de cada hora.
 
 **Migrações:** versionadas, nunca um script que só cria quando não existe. Esse foi o problema da POC.
 

@@ -36,9 +36,12 @@ public static class RotasDaApi
         var api = rotas.MapGroup("/api/v1").AddEndpointFilter(async (contexto, proximo) =>
         {
             var opcoes = contexto.HttpContext.RequestServices.GetService(typeof(OpcoesDoMqd)) as OpcoesDoMqd;
-            return Problemas.Autenticado(contexto.HttpContext.Request, opcoes?.TokenDeServico ?? "")
-                ? await proximo(contexto).ConfigureAwait(false)
-                : Problemas.Criar(contexto.HttpContext, StatusCodes.Status401Unauthorized, "sem-credencial", "Sem credencial");
+            if (!Problemas.Autenticado(contexto.HttpContext.Request, opcoes?.TokenDeServico ?? ""))
+            {
+                return Problemas.Criar(contexto.HttpContext, StatusCodes.Status401Unauthorized, "sem-credencial", "Sem credencial");
+            }
+
+            return QuemPede.Conferir(contexto.HttpContext) ?? await proximo(contexto).ConfigureAwait(false);
         });
         api.MapGet("/validacoes/{fapiInteractionId}", ObterValidacao);
         api.MapPost("/validacoes/consultas", ConsultarValidacoes);
@@ -104,7 +107,7 @@ public static class RotasDaApi
         return Results.Json(detalhe);
     }
 
-    private static async Task<IResult> ConsultarValidacoes(HttpContext contexto, ILeituraDeResultados leitura, OpcoesDoMqd opcoes)
+    private static async Task<IResult> ConsultarValidacoes(HttpContext contexto, ILeituraDeResultados leitura, OpcoesDoMqd opcoes, Estado.IRepositorioDeEstado estado, TimeProvider tempo)
     {
         JsonObject? corpo;
         try
@@ -136,6 +139,31 @@ public static class RotasDaApi
         if (linhas is null)
         {
             return Indisponivel(contexto);
+        }
+
+        if (criterio.Tipo is "documentHashes" or "accountHashes")
+        {
+            // Quem buscou, o tipo do critério e quantas linhas voltaram; nunca o hash (RN84).
+            var cabecalhos = contexto.Request.Headers;
+            var depois = new JsonObject
+            {
+                ["criterio"] = criterio.Tipo,
+                ["de"] = Avaliacao.FormatoDoAlerta.Instante(criterio.De),
+                ["ate"] = Avaliacao.FormatoDoAlerta.Instante(criterio.Ate),
+                ["linhas"] = Math.Min(linhas.Count, criterio.Limite),
+            };
+            try
+            {
+                await estado.Registrar(
+                    new Estado.EntradaDoHistorico(
+                        tempo.GetUtcNow(), "consulta-por-pseudonimo", Guid.NewGuid().ToString("N"), "busca", null, depois.ToJsonString(),
+                        cabecalhos["X-Usuario"].ToString(), cabecalhos["X-Perfil"].ToString(), "", cabecalhos[QuemPede.Correlacao].ToString()),
+                    contexto.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception erro) when (erro is MongoDB.Driver.MongoException or TimeoutException)
+            {
+                return Indisponivel(contexto);
+            }
         }
 
         var proximo = linhas.Count > criterio.Limite ? Cursor(criterio.Deslocamento + criterio.Limite) : null;

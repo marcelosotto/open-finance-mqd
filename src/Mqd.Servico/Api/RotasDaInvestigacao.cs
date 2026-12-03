@@ -111,17 +111,84 @@ public static class RotasDaInvestigacao
                 return Problemas.Criar(contexto, StatusCodes.Status410Gone, "corpo-expirado", "O corpo saiu da retenção do log (RN44)");
             }
 
-            return Results.Json(CorpoDaResposta(posicao, "log", fimDoLog, Mascarado(evento, vigente.Atual.Mascaras()), destaques));
+            return Results.Json(CorpoDaResposta(posicao, "log", fimDoLog, CorpoDoEvento(evento, vigente.Atual.Mascaras()), destaques));
         }).ConfigureAwait(false);
     }
 
     /// <summary>Desligado por chave de implantação até o jurídico aprovar (RN46); a leitura ligada é da spec 010.</summary>
-    private static IResult CorpoBruto(string fapiInteractionId, HttpContext contexto, OpcoesDoMqd opcoes)
+    /// <remarks>
+    /// Ligado: perfil <c>engenharia</c>, <c>X-Motivo</c>, <c>acessoId</c> em UUID e justificativa de 10 a 1000
+    /// caracteres; o acesso entra no histórico antes da leitura do log (research R4 da spec 010).
+    /// </remarks>
+    private static async Task<IResult> CorpoBruto(string fapiInteractionId, string? role, HttpContext contexto, OpcoesDoMqd opcoes, ILeituraDaInvestigacao leitura, ILeituraDoLog log, IRepositorioDeEstado estado, ConfiguracaoVigente vigente, TimeProvider tempo)
     {
-        _ = fapiInteractionId;
-        return opcoes.AcessoAoCorpoBruto
-            ? Problemas.Criar(contexto, StatusCodes.Status501NotImplemented, "nao-implementado", "Ainda não implementado", "O corpo bruto ligado entra na spec 010.")
-            : Problemas.Criar(contexto, StatusCodes.Status403Forbidden, "corpo-bruto-desligado", "Acesso ao corpo bruto desligado nesta implantação (RN46)");
+        if (!opcoes.AcessoAoCorpoBruto)
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status403Forbidden, "corpo-bruto-desligado", "Acesso ao corpo bruto desligado nesta implantação (RN46)");
+        }
+
+        var cabecalhos = contexto.Request.Headers;
+        if (cabecalhos["X-Perfil"].ToString() != "engenharia")
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status403Forbidden, "perfil-sem-acesso", "O corpo bruto é só do perfil engenharia (RN46)");
+        }
+
+        var motivo = cabecalhos["X-Motivo"].ToString();
+        if (motivo.Length is 0 or > 500 || role is not (null or "CLIENT" or "SERVER"))
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "motivo-ausente", "Informe X-Motivo, com até 500 caracteres, e role CLIENT ou SERVER");
+        }
+
+        JsonObject? corpo;
+        try
+        {
+            corpo = await JsonSerializer.DeserializeAsync<JsonObject>(contexto.Request.Body, cancellationToken: contexto.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            corpo = null;
+        }
+
+        var acessoId = corpo?["acessoId"] is JsonValue a && a.TryGetValue<string>(out var id) && Guid.TryParse(id, out _) ? id : null;
+        var justificativa = corpo?["justificativa"] is JsonValue j && j.TryGetValue<string>(out var texto) && texto.Length is >= 10 and <= 1000 ? texto : null;
+        var chamado = corpo?["chamado"] is JsonValue c && c.TryGetValue<string>(out var numero) && numero.Length <= 100 ? numero : null;
+        if (acessoId is null || justificativa is null)
+        {
+            return Problemas.Criar(
+                contexto, StatusCodes.Status422UnprocessableEntity, "pedido-invalido", "Informe acessoId e a justificativa", erros: new[] { new { campo = "justificativa", mensagem = "acessoId em UUID e justificativa de 10 a 1000 caracteres." } });
+        }
+
+        contexto.Response.Headers.CacheControl = "no-store";
+        return await Tentar(contexto, async () =>
+        {
+            var posicoes = await leitura.Posicoes(fapiInteractionId, role, contexto.RequestAborted).ConfigureAwait(false);
+            if (posicoes.Count != 1)
+            {
+                return posicoes.Count == 0
+                    ? NaoEncontrado(contexto, "Resposta não encontrada")
+                    : Problemas.Criar(contexto, StatusCodes.Status409Conflict, "role-ambiguo", "O fapiInteractionId existe nos dois papéis; informe role");
+            }
+
+            var posicao = posicoes[0];
+            var agora = tempo.GetUtcNow();
+            var acesso = new JsonObject { ["acessoId"] = acessoId, ["justificativa"] = justificativa, ["chamado"] = chamado, ["fapiInteractionId"] = posicao.TraceId, ["role"] = posicao.Role };
+            await estado.Registrar(
+                new EntradaDoHistorico(agora, "corpo-bruto", acessoId, "acesso", null, acesso.ToJsonString(), cabecalhos["X-Usuario"].ToString(), "engenharia", motivo, cabecalhos[QuemPede.Correlacao].ToString()),
+                contexto.RequestAborted).ConfigureAwait(false);
+
+            var fimDoLog = posicao.Timestamp.AddDays(vigente.Atual.Retencao.CorpoNoLogDias);
+            var evento = agora < fimDoLog && posicao.Topico.Length > 0
+                ? await log.Ler(posicao.Topico, posicao.Particao, posicao.Offset, contexto.RequestAborted).ConfigureAwait(false)
+                : null;
+            if (evento is null)
+            {
+                return Problemas.Criar(contexto, StatusCodes.Status410Gone, "corpo-expirado", "O corpo saiu da retenção do log (RN44)");
+            }
+
+            var resposta = CorpoDaResposta(posicao, "log", fimDoLog, CorpoDoEvento(evento, null), []);
+            resposta["mascarado"] = false;
+            return Results.Json(resposta);
+        }).ConfigureAwait(false);
     }
 
     /// <summary>A evidência da família no período (RN74): série do IC, erros, primeira evidência, correção e tickets.</summary>
@@ -211,7 +278,7 @@ public static class RotasDaInvestigacao
     };
 
     /// <summary>O corpo do evento com a máscara vigente; o texto que não é JSON sai mascarado inteiro (RN41, RN42).</summary>
-    private static JsonNode? Mascarado(byte[] evento, ConfiguracaoDaMascara mascara)
+    private static JsonNode? CorpoDoEvento(byte[] evento, ConfiguracaoDaMascara? mascara)
     {
         JsonElement raiz;
         using (var documento = JsonDocument.Parse(evento))
@@ -224,21 +291,23 @@ public static class RotasDaInvestigacao
             return null;
         }
 
-        var mascarador = new Mascarador(mascara);
+        // Sem máscara, só para o corpo bruto (RN46).
+        var mascarador = mascara is null ? null : new Mascarador(mascara);
         if (corpo.ValueKind == JsonValueKind.String)
         {
             try
             {
                 using var embutido = JsonDocument.Parse(corpo.GetString()!);
-                return mascarador.MascararPayload(embutido.RootElement.Clone());
+                var raizEmbutida = embutido.RootElement.Clone();
+                return mascarador is null ? JsonNode.Parse(raizEmbutida.GetRawText()) : mascarador.MascararPayload(raizEmbutida);
             }
             catch (JsonException)
             {
-                return Mascarador.MascararTexto(corpo.GetString()!);
+                return mascarador is null ? corpo.GetString() : Mascarador.MascararTexto(corpo.GetString()!);
             }
         }
 
-        return mascarador.MascararPayload(corpo);
+        return mascarador is null ? JsonNode.Parse(corpo.GetRawText()) : mascarador.MascararPayload(corpo);
     }
 
     private static IResult NaoEncontrado(HttpContext contexto, string titulo) =>

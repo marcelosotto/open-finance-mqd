@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Mqd.Regua.Geracao;
 using Mqd.Servico;
 using Mqd.Servico.Api;
@@ -182,6 +183,9 @@ internal sealed class LogDoCorpoEmMemoria : ILeituraDoLog
 
     public int Leituras { get; private set; }
 
+    /// <summary>Chamado antes de cada leitura, para conferir o que já estava registrado.</summary>
+    public Action? AoLer { get; set; }
+
     public void Guardar(string topico, int particao, long offset, byte[] valor)
     {
         lock (_eventos)
@@ -194,6 +198,7 @@ internal sealed class LogDoCorpoEmMemoria : ILeituraDoLog
     {
         lock (_eventos)
         {
+            AoLer?.Invoke();
             Leituras++;
             return Task.FromResult(_eventos.GetValueOrDefault((topico, particao, offset)));
         }
@@ -257,6 +262,9 @@ internal sealed class ApiEmMemoria : IDisposable
 
     public GravacaoDoLote Worker { get; }
 
+    /// <summary>Tudo o que a aplicação escreveu no log, em qualquer nível.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Logs { get; } = new();
+
     /// <summary>O avaliador que lê a configuração vigente (RN80).</summary>
     public Mqd.Servico.Avaliacao.Avaliador Avaliador { get; }
 
@@ -293,10 +301,14 @@ internal sealed class ApiEmMemoria : IDisposable
         return Enviar(HttpMethod.Post, "/api/v1/retornos-oficiais", formulario, new Dictionary<string, string> { ["X-Motivo"] = "retorno da semana" });
     }
 
-    public async Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Enviar(HttpMethod metodo, string caminho, HttpContent? conteudo, IReadOnlyDictionary<string, string>? cabecalhos = null)
+    public async Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Enviar(HttpMethod metodo, string caminho, HttpContent? conteudo, IReadOnlyDictionary<string, string>? cabecalhos = null, bool comToken = true)
     {
         using var cliente = _fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", EventosDeTeste.Token);
+        if (comToken)
+        {
+            cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", EventosDeTeste.Token);
+        }
+
         using var pedido = new HttpRequestMessage(metodo, new Uri(caminho, UriKind.Relative));
         pedido.Headers.Add("X-Correlation-Id", "c-1");
         pedido.Headers.Add("X-Usuario", "tiago");
@@ -325,6 +337,7 @@ internal sealed class ApiEmMemoria : IDisposable
         {
             builder.UseSetting("Mqd:Papeis", "api");
             builder.UseSetting("Mqd:TokenDeServico", EventosDeTeste.Token);
+            builder.ConfigureLogging(l => l.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Trace).AddProvider(new CapturaDoLog(api.Logs)));
             builder.UseSetting("Mqd:ClickHouse:Url", "http://127.0.0.1:1/");
             builder.ConfigureServices(s =>
             {
@@ -382,5 +395,30 @@ internal sealed class SubstituicaoEmMemoria(GravadorEmMemoria gravador) : Mqd.Se
 
         await gravador.Inserir("validacoes", validacoes, cancelamento);
         await gravador.Inserir("erros_validacao", erros, cancelamento);
+    }
+}
+
+/// <summary>Guarda cada mensagem de log, com os valores do escopo e da exceção, para conferir o que nunca pode aparecer.</summary>
+internal sealed class CapturaDoLog(System.Collections.Concurrent.ConcurrentQueue<string> destino) : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Registro(destino, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Registro(System.Collections.Concurrent.ConcurrentQueue<string> destino, string categoria) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+        {
+            destino.Enqueue($"{categoria} escopo {state}");
+            return null;
+        }
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            destino.Enqueue($"{categoria} {formatter(state, exception)} {exception}");
     }
 }

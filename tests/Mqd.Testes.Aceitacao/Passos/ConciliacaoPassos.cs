@@ -12,7 +12,7 @@ namespace Mqd.Testes.Aceitacao.Passos;
 /// spec 009) e a prévia montada de linhas de volume no recorte de RN15.
 /// </summary>
 [Binding]
-public sealed class ConciliacaoPassos : IDisposable
+public sealed class ConciliacaoPassos(ContextoDoCenario contexto) : IDisposable
 {
     private const string Faturas = "/open-banking/credit-cards-accounts/v2/accounts/{creditCardAccountId}/bills";
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
@@ -186,10 +186,10 @@ public sealed class ConciliacaoPassos : IDisposable
         (_status, _resposta, _) = await _api.EnviarArquivo("tickets", Encoding.UTF8.GetBytes("isto,nao,e,o,formato\n1,2,3,4,5\n"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, _status);
         Assert.Equal("cabecalho", _resposta!["errors"]![0]!["campo"]!.GetValue<string>());
+        contexto.ConferirNadaGravado = EntaoNadaGravado;
     }
 
-    [Then("nada deve ser gravado")]
-    public async Task EntaoNadaGravado()
+    private async Task EntaoNadaGravado()
     {
         Assert.Empty(await _api.Retorno.Retornos(10, 0, CancellationToken.None));
         Assert.Empty(await _api.Retorno.Tickets(CancellationToken.None));

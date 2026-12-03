@@ -160,7 +160,40 @@ public static class Migracoes
             ORDER BY (reprocessamento_id, tabela, role, trace_id, cityHash64(linha))
             TTL toDateTime(substituida_em) + INTERVAL {retencaoEmDias} DAY
             """)),
+        new(10, "busca_validacoes", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.busca_validacoes
+            (
+                tipo_chave LowCardinality(String),
+                chave String,
+                hmac_key_version LowCardinality(String),
+                timestamp DateTime64(3, 'UTC'),
+                trace_id String,
+                role LowCardinality(String)
+            )
+            ENGINE = ReplacingMergeTree
+            PARTITION BY toYYYYMM(timestamp)
+            ORDER BY (tipo_chave, chave, timestamp, trace_id, role)
+            TTL toDateTime(timestamp) + INTERVAL {retencaoEmDias} DAY
+            """)),
+        new(11, "busca_validacoes_mv", $"""
+            CREATE MATERIALIZED VIEW {banco}.busca_validacoes_mv TO {banco}.busca_validacoes AS
+            {Busca(banco)}
+            """),
+        new(12, "carga_da_busca_validacoes", $"""
+            INSERT INTO {banco}.busca_validacoes
+            {Busca(banco)}
+            """),
     ];
+
+    /// <summary>Uma linha por chave de busca não vazia de cada validação (research R2 da spec 010).</summary>
+    private static string Busca(string banco) => $"""
+        SELECT tipo_chave, chave, if(tipo_chave IN ('document_hash', 'account_hash'), validacoes.hmac_key_version, '') AS hmac_key_version, timestamp, trace_id, role
+        FROM {banco}.validacoes
+        ARRAY JOIN
+            ['document_hash', 'account_hash', 'consent_id', 'fapi_interaction_id'] AS tipo_chave,
+            [document_hash, account_hash, consent_id, trace_id] AS chave
+        WHERE chave != ''
+        """;
 
     public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, OpcoesDoClickHouse retencao, CancellationToken cancelamento)
     {

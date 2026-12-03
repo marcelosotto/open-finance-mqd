@@ -147,7 +147,7 @@ public static class RotasDaConfiguracao
         var tamanho = limite ?? RotasDaApi.LimitePadrao;
         return await Tentar(contexto, async () =>
         {
-            var entradas = await estado.Historico([EntidadeDaConfiguracao, EntidadeDaRegua, EntidadeDoReprocessamento, RotasDoRetorno.EntidadeDoRetorno], secao, tamanho, deslocamento, contexto.RequestAborted).ConfigureAwait(false);
+            var entradas = await estado.Historico([EntidadeDaConfiguracao, EntidadeDaRegua, EntidadeDoReprocessamento, RotasDoRetorno.EntidadeDoRetorno, "consulta-por-pseudonimo", "corpo-bruto"], secao, tamanho, deslocamento, contexto.RequestAborted).ConfigureAwait(false);
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. entradas.Take(tamanho).Select(e => (JsonNode)new JsonObject

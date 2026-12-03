@@ -11,6 +11,10 @@
     <PackageReference Include="Confluent.Kafka" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="MongoDB.Driver" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../openapi/validador-mqd.yaml" LogicalName="validador-mqd.yaml" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Mqd.Testes.Unidade" />

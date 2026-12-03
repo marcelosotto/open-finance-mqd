@@ -192,6 +192,6 @@ public sealed class FatiaDePontaAPontaTests(Infraestrutura infra)
 
         Assert.Empty(await Migracoes.Aplicar(cliente, new Mqd.Servico.OpcoesDoClickHouse(), Cancelamento));
         var versoes = await cliente.Consultar("SELECT versao FROM mqd_migracoes.migracoes ORDER BY versao", new Dictionary<string, string>(), Cancelamento);
-        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L], versoes.Select(v => ClienteClickHouse.Inteiro(v["versao"])));
     }
 }

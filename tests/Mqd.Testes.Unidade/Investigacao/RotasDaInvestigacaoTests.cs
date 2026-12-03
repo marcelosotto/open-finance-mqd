@@ -144,7 +144,7 @@ public sealed class RotasDaInvestigacaoTests : IDisposable
         var (status, problema, _) = await _api.Pedir(HttpMethod.Post, $"/api/v1/respostas/{Guid.NewGuid()}/corpo-bruto", new JsonObject { ["acessoId"] = Guid.NewGuid().ToString(), ["justificativa"] = "investigar o defeito" });
         Assert.Equal((HttpStatusCode.Forbidden, "urn:mqd:corpo-bruto-desligado"), (status, problema!["type"]!.GetValue<string>()));
         _api.Avaliacao.Opcoes.AcessoAoCorpoBruto = true;
-        Assert.Equal(HttpStatusCode.NotImplemented, (await _api.Pedir(HttpMethod.Post, $"/api/v1/respostas/{Guid.NewGuid()}/corpo-bruto", new JsonObject())).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _api.Pedir(HttpMethod.Post, $"/api/v1/respostas/{Guid.NewGuid()}/corpo-bruto", new JsonObject())).Status);
     }
 
     [Fact]

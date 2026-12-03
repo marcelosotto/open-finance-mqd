@@ -9,7 +9,7 @@ namespace Mqd.Testes.Aceitacao.Passos;
 /// <c>eventId</c> usa a gravação do lote do worker, com o estado em memória no lugar do Redis.
 /// </summary>
 [Binding]
-public sealed class IngestaoPassos : IDisposable
+public sealed class IngestaoPassos(ContextoDoCenario contexto) : IDisposable
 {
     private readonly FabricaDoIngestor _fabrica = new();
     private readonly List<JsonObject> _lote = [];
@@ -54,6 +54,27 @@ public sealed class IngestaoPassos : IDisposable
         _lote[^1][campo] = "12345678901";
     }
 
+    [Given("um evento com {string} de uma versão MINOR mais nova e um campo opcional desconhecido")]
+    public void DadoUmEventoDeMinorMaisNova(string campo)
+    {
+        Assert.Equal("schemaVersion", campo);
+        DadoUmEventoCompleto("resposta.capturada");
+        _lote[^1]["schemaVersion"] = "0.9.0";
+        _lote[^1]["campoDoFuturo"] = new JsonObject { ["qualquer"] = 1 };
+    }
+
+    [When("ele chega ao ingestor")]
+    public Task QuandoChegaAoIngestor() => Enviar(comToken: true);
+
+    [Then("o campo deve ser ignorado")]
+    public async Task EntaoOCampoEIgnorado()
+    {
+        var (topico, evento) = Assert.Single(_fabrica.Log.Gravados);
+        var resumo = await Worker().Gravar([new Mqd.Servico.Ingestao.MensagemDoLog(topico, 0, 1, evento.Valor)], CancellationToken.None);
+        Assert.Equal((1, 0), (resumo.Respostas, resumo.Malformados));
+        Assert.DoesNotContain(_gravador.Linhas("validacoes")[0], c => c.Key.Contains("futuro", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Given("que o Kafka está indisponível")]
     public void DadoQueOKafkaEstaIndisponivel() => _fabrica.Log.ForaDoAr = true;
 
@@ -94,7 +115,6 @@ public sealed class IngestaoPassos : IDisposable
     }
 
     [Then("a resposta do ingestor deve ser {int}")]
-    [Then("a resposta deve ser {int}")]
     public void EntaoARespostaE(int status) => Assert.Equal(status, (int)_status);
 
     [Then("o evento deve ser recusado com o motivo {string}")]
@@ -152,6 +172,7 @@ public sealed class IngestaoPassos : IDisposable
         using var cliente = _fabrica.Cliente(comToken);
         _resposta = await cliente.PostAsync(new Uri("/ingestao/v1/resposta.capturada", UriKind.Relative), EventosDeTeste.Lote([.. _lote]));
         _status = _resposta.StatusCode;
+        contexto.Status = (int)_status;
         var texto = await _resposta.Content.ReadAsStringAsync();
         _corpo = texto.Length > 0 ? JsonNode.Parse(texto) : null;
     }

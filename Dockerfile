@@ -6,6 +6,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/ src/
+# O contrato da API vai embutido no assembly do serviço e sai em /swagger (spec 010).
+COPY openapi/ openapi/
 RUN dotnet restore src/Mqd.Host/Mqd.Host.csproj
 RUN dotnet publish src/Mqd.Host/Mqd.Host.csproj -c Release -o /app --no-restore
 

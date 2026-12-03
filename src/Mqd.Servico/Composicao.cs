@@ -159,6 +159,7 @@ public static class Composicao
         if (opcoes.Tem("api"))
         {
             RotasDaApi.Mapear(app, cancelamento => LogPronto(opcoes, cancelamento));
+            Contrato.Publicar(app);
         }
         else
         {

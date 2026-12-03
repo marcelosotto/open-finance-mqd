@@ -20,6 +20,8 @@
     <PackageVersion Include="Testcontainers.Redis" Version="4.16.0" />
     <!-- Spec 006: estado dos erros e alertas (ADR-004), as versões do Coletor. -->
     <PackageVersion Include="MongoDB.Driver" Version="3.13.0" />
+    <!-- Só a interface do Swagger, a versão do BFF do back-office (spec 010, research R5). -->
+    <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="9.0.6" />
     <PackageVersion Include="Testcontainers.MongoDb" Version="4.16.0" />
   </ItemGroup>
 </Project>

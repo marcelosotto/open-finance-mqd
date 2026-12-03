@@ -117,6 +117,7 @@ public static class RotasDoRetorno
             }
 
             var json = Json(retorno);
+            carga.Resumo?.Remove("oficial");
             json["resumo"] = carga.Resumo;
             await estado.Registrar(
                 RotasDaConfiguracao.Entrada(contexto, retorno.Em, EntidadeDoRetorno, retorno.Id, "registrado", null, Json(retorno).ToJsonString(), null),

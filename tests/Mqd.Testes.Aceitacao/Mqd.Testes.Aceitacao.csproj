@@ -35,6 +35,7 @@
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\investigacao.feature" Link="Features\investigacao.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\reprocessamento.feature" Link="Features\reprocessamento.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\conciliacao.feature" Link="Features\conciliacao.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\api-do-back-office.feature" Link="Features\api-do-back-office.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
