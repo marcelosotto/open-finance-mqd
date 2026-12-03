@@ -10,6 +10,7 @@ Relacionados: [ADR-003](../05-adr/ADR-003-ingestao.md) · [regras de entrada](re
   - como middleware nas APIs que respondem (papel `SERVER`, transmissora).
 - O mesmo jeito de medir vale nos dois lados. A biblioteca envia em segundo plano, fora do caminho da chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Ambiente:** produção, com dado real. Em homologação e no ambiente local, o Simulador faz o papel das outras instituições.
+- **A própria instituição fora de produção:** em homologação, um dos bancos da coleta aponta para os endpoints de verdade da instituição, e a biblioteca de captura das APIs envia o `SERVER`. No ambiente local, um banco do Simulador faz esse papel e envia o `SERVER` no mesmo formato (`producer` `simulador/captura`, RN131 do Simulador). Nos dois casos, a coleta desse banco como `CLIENT` sai da visão de cliente ([RN58](regras-de-negocio.md#rn58)).
 - **Filtro na origem:** a biblioteca só envia ao Validador MQD respostas `GET` 2XX com corpo, por um filtro configurável. É a minimização da LGPD. Os demais eventos não chegam ([RN12](regras-de-negocio.md#rn12)).
 - **Documento do cliente:** só a biblioteca usa a chave HMAC da plataforma. O Validador MQD recebe só os pseudônimos prontos (`documentHash` e, na família Contas, `accountHash`) e nunca o documento, a conta nem a chave ([RN17](regras-de-negocio.md#rn17)).
 
