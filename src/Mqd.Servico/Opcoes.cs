@@ -169,6 +169,13 @@ public sealed class OpcoesDosIndicadores
     /// <summary>O <c>environment</c> que entra na prévia: o de produção (RN15).</summary>
     public string AmbienteDaPrevia { get; set; } = "producao";
 
+    /// <summary>
+    /// O <c>organisationId</c> da própria instituição (RN58, spec 014). Quando a coleta busca os dados dela mesma (em
+    /// homologação, pelos endpoints de verdade; no local, pelo banco do Simulador que faz o papel dela), as respostas
+    /// <c>CLIENT</c> com essa contraparte saem da visão de cliente: outras instituições, A4 e a lista de erros.
+    /// </summary>
+    public string? InstituicaoPropria { get; set; }
+
     public TimeSpan JanelaSemOcorrencia { get; set; } = TimeSpan.FromHours(24);
 
     public long ValidadasParaResolver { get; set; } = 30;

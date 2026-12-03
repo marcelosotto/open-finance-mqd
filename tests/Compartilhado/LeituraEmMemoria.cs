@@ -76,11 +76,15 @@ internal sealed class LeituraEmMemoria(GravadorEmMemoria gravador, string ambien
     private IEnumerable<JsonObject> Finais() =>
         gravador.Linhas("validacoes").GroupBy(l => (Texto(l, "role"), Texto(l, "trace_id"))).Select(g => g.Last());
 
+    /// <summary>Como <c>Mqd__Indicadores__InstituicaoPropria</c> (spec 014).</summary>
+    public string? InstituicaoPropria { get; set; }
+
     private IEnumerable<JsonObject> Validacoes(CorteDosIndicadores corte, DateTimeOffset de, DateTimeOffset ate) =>
         Finais().Where(l =>
         {
             var t = Instante(l, "timestamp");
             return t >= de && t < ate
+                && !(InstituicaoPropria is not null && Texto(l, "role") == "CLIENT" && Texto(l, "contraparte") == InstituicaoPropria)
                 && (corte.Role is null || Texto(l, "role") == corte.Role)
                 && (corte.Contraparte is null || Texto(l, "contraparte") == corte.Contraparte)
                 && (corte.Familia is null || Texto(l, "familia") == corte.Familia)

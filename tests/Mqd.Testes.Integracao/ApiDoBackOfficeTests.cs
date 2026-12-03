@@ -92,6 +92,12 @@ public sealed class ApiDoBackOfficeTests(Infraestrutura infra)
         Assert.Equal(3, noPeriodo["respostas"]!.GetValue<int>());
         using var foraDoPeriodo = await cliente.GetAsync(new Uri($"/api/v1/erros/{chave}?ate={de}", UriKind.Relative), Cancelamento);
         Assert.Equal(HttpStatusCode.NotFound, foraDoPeriodo.StatusCode);
+
+        // Spec 014: a própria instituição sai da visão de cliente, no ClickHouse.
+        fabrica.Services.GetRequiredService<OpcoesDoMqd>().Indicadores.InstituicaoPropria = EventosDeTeste.BancoBeta;
+        var semAPropria = await Ler(cliente, $"/api/v1/instituicoes?role=CLIENT&de={de}&ate={ate}");
+        Assert.DoesNotContain(semAPropria["itens"]!.AsArray(), i => i!["contraparte"]!.GetValue<string>() == EventosDeTeste.BancoBeta);
+        Assert.Empty((await Ler(cliente, $"/api/v1/erros?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}&de={de}&ate={ate}"))["itens"]!.AsArray());
     }
 
     private static async Task<JsonNode> Ler(HttpClient cliente, string caminho)

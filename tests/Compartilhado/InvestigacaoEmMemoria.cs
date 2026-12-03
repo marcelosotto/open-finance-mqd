@@ -36,6 +36,9 @@ internal sealed class ResultadosEmMemoria(GravadorEmMemoria gravador) : ILeitura
 {
     private static readonly string[] ChaveDoErro = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
 
+    /// <summary>Como <c>Mqd__Indicadores__InstituicaoPropria</c> (spec 014).</summary>
+    public string? InstituicaoPropria { get; set; }
+
     public Task<IReadOnlyList<JsonObject>> Validacoes(string fapiInteractionId, string? role, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<JsonObject>>([.. Validacoes().Where(l => LinhasEmMemoria.Texto(l, "trace_id") == fapiInteractionId && (role is null || LinhasEmMemoria.Texto(l, "role") == role)).OrderBy(l => LinhasEmMemoria.Texto(l, "role"), StringComparer.Ordinal).Select(Resumo)]);
 
@@ -57,6 +60,7 @@ internal sealed class ResultadosEmMemoria(GravadorEmMemoria gravador) : ILeitura
         Task.FromResult<IReadOnlyList<JsonObject>>([.. Erros()
             .Where(l => (filtro.Role is null || LinhasEmMemoria.Texto(l, "role") == filtro.Role) && (filtro.Contraparte is null || LinhasEmMemoria.Texto(l, "contraparte") == filtro.Contraparte) && (filtro.Endpoint is null || LinhasEmMemoria.Texto(l, "endpoint") == filtro.Endpoint))
             .Where(l => (filtro.De is null || LinhasEmMemoria.Instante(l, "timestamp") >= filtro.De) && (filtro.Ate is null || LinhasEmMemoria.Instante(l, "timestamp") < filtro.Ate))
+            .Where(l => InstituicaoPropria is null || !(LinhasEmMemoria.Texto(l, "role") == "CLIENT" && LinhasEmMemoria.Texto(l, "contraparte") == InstituicaoPropria))
             .GroupBy(l => string.Join('|', ChaveDoErro.Select(c => LinhasEmMemoria.Texto(l, c))))
             .Select(g =>
             {

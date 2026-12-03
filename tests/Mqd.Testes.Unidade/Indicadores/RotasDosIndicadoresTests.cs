@@ -118,6 +118,21 @@ public sealed class RotasDosIndicadoresTests : IDisposable
         Assert.Equal(Agora.AddMinutes(-10), DateTimeOffset.Parse(minuto!["periodo"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Spec 014: a própria instituição, quando a coleta busca os dados dela, sai da visão de cliente.</summary>
+    [Fact]
+    public async Task A_propria_instituicao_sai_das_outras_instituicoes()
+    {
+        const string Outra = "0e0e0e0e-1111-4111-8111-111111111111";
+        _avaliacao.Volume("CLIENT", EventosDeTeste.BancoBeta, "accounts", "/contas", 50, 5, Agora.AddMinutes(-10));
+        _avaliacao.Volume("CLIENT", Outra, "accounts", "/contas", 40, 0, Agora.AddMinutes(-10));
+        _avaliacao.Leitura.InstituicaoPropria = EventosDeTeste.BancoBeta;
+
+        var (_, instituicoes, _) = await Pedir(HttpMethod.Get, "/api/v1/instituicoes?role=CLIENT&mes=2026-12");
+        Assert.Equal([Outra], instituicoes!["itens"]!.AsArray().Select(i => i!["contraparte"]!.GetValue<string>()));
+        var (_, propria, _) = await Pedir(HttpMethod.Get, $"/api/v1/indicadores/conformidade?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}");
+        Assert.Empty(propria!["itens"]!.AsArray());
+    }
+
     [Theory]
     [InlineData("/api/v1/instituicoes?role=CLIENT&de=2026-12-10T00:00:00Z")]
     [InlineData("/api/v1/instituicoes?role=CLIENT&ate=2026-12-10T00:00:00Z")]

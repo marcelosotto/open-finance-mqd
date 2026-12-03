@@ -183,6 +183,12 @@ public sealed class LeituraDeIndicadores(ClienteClickHouse clickHouse, OpcoesDoM
             }
         }
 
+        if (!string.IsNullOrEmpty(opcoes.Indicadores.InstituicaoPropria))
+        {
+            parametros["propria"] = opcoes.Indicadores.InstituicaoPropria;
+            filtros.Add("NOT (role = 'CLIENT' AND contraparte = {propria:String})");
+        }
+
         if (corte.SoPrevia)
         {
             parametros["ambiente"] = opcoes.Indicadores.AmbienteDaPrevia;

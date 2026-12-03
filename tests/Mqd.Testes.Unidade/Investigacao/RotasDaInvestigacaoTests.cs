@@ -54,6 +54,12 @@ public sealed class RotasDaInvestigacaoTests : IDisposable
         var (_, recentes, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?contraparte={EventosDeTeste.BancoBeta}&de={de}");
         Assert.Equal(2, recentes!["itens"]!.AsArray().Count);
         Assert.Equal(HttpStatusCode.BadRequest, (await _api.Pedir(HttpMethod.Get, "/api/v1/erros?ordem=campo")).Status);
+
+        // Spec 014: com a própria instituição configurada, os erros dela como contraparte CLIENT saem da lista.
+        _api.Resultados.InstituicaoPropria = EventosDeTeste.BancoBeta;
+        var (_, semAPropria, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?contraparte={EventosDeTeste.BancoBeta}&de={de}");
+        Assert.Empty(semAPropria!["itens"]!.AsArray());
+        _api.Resultados.InstituicaoPropria = null;
         Assert.Equal(HttpStatusCode.BadRequest, (await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?de={ate}&ate={de}")).Status);
     }
 

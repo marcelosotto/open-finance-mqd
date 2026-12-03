@@ -28,7 +28,7 @@ public interface ILeituraDeResultados
 }
 
 /// <summary>As leituras da API no ClickHouse, sempre com <c>FINAL</c> para a deduplicação por <c>trace_id</c>.</summary>
-public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeituraDeResultados
+public sealed class LeituraDeResultados(ClienteClickHouse clickHouse, OpcoesDoMqd opcoes) : ILeituraDeResultados
 {
     private static readonly string[] ColunasDaChave = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
 
@@ -75,6 +75,12 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeitura
         Filtrar(filtros, parametros, "role", filtro.Role);
         Filtrar(filtros, parametros, "contraparte", filtro.Contraparte);
         Filtrar(filtros, parametros, "endpoint", filtro.Endpoint);
+        if (!string.IsNullOrEmpty(opcoes.Indicadores.InstituicaoPropria))
+        {
+            parametros["propria"] = opcoes.Indicadores.InstituicaoPropria;
+            filtros.Add("NOT (role = 'CLIENT' AND contraparte = {propria:String})");
+        }
+
         if (filtro.De is { } de)
         {
             parametros["de"] = de.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
