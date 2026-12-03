@@ -32,7 +32,7 @@ internal sealed class LeituraEmMemoria(GravadorEmMemoria gravador, string ambien
             {
                 var ordem = g.OrderBy(l => Instante(l, "timestamp")).ToList();
                 var (role, contraparte, endpoint, origem, campo, tipo) = g.Key;
-                return new ErroObservado(role, contraparte, endpoint, origem, campo, tipo, Instante(ordem[0], "timestamp"), Instante(ordem[^1], "timestamp"), Texto(ordem[0], "trace_id"), Texto(ordem[^1], "esperado"), Texto(ordem[^1], "valor_mascarado"));
+                return new ErroObservado(role, contraparte, endpoint, origem, campo, tipo, Instante(ordem[0], "timestamp"), Instante(ordem[^1], "timestamp"), Texto(ordem[0], "trace_id"), Texto(ordem[^1], "esperado"), Texto(ordem[^1], "valor_mascarado"), ordem.All(l => (l["reprocessamento_id"]?.ToString() ?? "").Length > 0));
             })]);
 
     public Task<long> ValidadasDesde(string role, string contraparte, string endpoint, DateTimeOffset desde, CancellationToken cancelamento) =>
@@ -45,7 +45,7 @@ internal sealed class LeituraEmMemoria(GravadorEmMemoria gravador, string ambien
 
     public Task<TimeSpan?> Atraso(DateTimeOffset desde, CancellationToken cancelamento)
     {
-        var recentes = Finais().Where(l => Instante(l, "validado_em") >= desde).ToList();
+        var recentes = Finais().Where(l => Instante(l, "validado_em") >= desde && (l["reprocessamento_id"]?.ToString() ?? "").Length == 0).ToList();
         return Task.FromResult<TimeSpan?>(recentes.Count == 0 ? null : recentes.Max(l => Instante(l, "validado_em") - Instante(l, "timestamp")));
     }
 

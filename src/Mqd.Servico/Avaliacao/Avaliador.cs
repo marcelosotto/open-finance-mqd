@@ -131,7 +131,7 @@ public sealed partial class Avaliador(
         foreach (var erro in observados)
         {
             var anterior = guardados.GetValueOrDefault(erro.Chave);
-            var observacao = new ObservacaoDoErro(erro.Chave, erro.PrimeiraVez, erro.UltimaVez, erro.PrimeiraEvidencia);
+            var observacao = new ObservacaoDoErro(erro.Chave, erro.PrimeiraVez, erro.UltimaVez, erro.PrimeiraEvidencia, erro.SoDoReprocessamento);
             var validadas = CicloDoErro.PodeResolver(anterior, observacao, agora, CicloAtual)
                 ? await leitura.ValidadasDesde(erro.Role, erro.Contraparte, erro.Endpoint, erro.UltimaVez, cancelamento).ConfigureAwait(false)
                 : 0;
@@ -143,7 +143,8 @@ public sealed partial class Avaliador(
 
             if (erro.Role == Codigos.De(Role.Server) && erro.Origem == Codigos.De(OrigemDaRegra.Schema))
             {
-                var surgiu = (anterior is null && situacao.Estado == EstadoDoErro.Novo) || (anterior?.Estado == EstadoDoErro.Resolvido && situacao.Estado == EstadoDoErro.Reaberto);
+                // Um erro que só o reprocessamento viu nasce ativo e não dispara A2 (RN77).
+                var surgiu = !erro.SoDoReprocessamento && ((anterior is null && situacao.Estado == EstadoDoErro.Novo) || (anterior?.Estado == EstadoDoErro.Resolvido && situacao.Estado == EstadoDoErro.Reaberto));
                 var evidencia = surgiu ? await Evidencia(erro, cancelamento).ConfigureAwait(false) : [];
                 paraAlerta.Add(new ErroParaAlerta(erro.Endpoint, surgiu, situacao.EmAberto, evidencia));
             }

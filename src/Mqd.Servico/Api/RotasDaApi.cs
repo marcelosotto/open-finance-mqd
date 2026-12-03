@@ -46,6 +46,7 @@ public static class RotasDaApi
         RotasDosIndicadores.Mapear(api);
         RotasDaInvestigacao.Mapear(api);
         RotasDaConfiguracao.Mapear(api);
+        RotasDaOperacao.Mapear(api);
         api.Map("/{**resto}", (HttpContext contexto) =>
             Problemas.Criar(contexto, StatusCodes.Status501NotImplemented, "nao-implementado", "Ainda não implementado", "Esta rota entra numa spec seguinte (docs/07-gerenciamento/sequencia-de-specs.md)."));
     }

@@ -198,6 +198,14 @@ internal sealed class LogDoCorpoEmMemoria : ILeituraDoLog
             return Task.FromResult(_eventos.GetValueOrDefault((topico, particao, offset)));
         }
     }
+
+    public IReadOnlyList<MensagemDoLog> Todos()
+    {
+        lock (_eventos)
+        {
+            return [.. _eventos.OrderBy(e => e.Key.Item3).Select(e => new MensagemDoLog(e.Key.Item1, e.Key.Item2, e.Key.Item3, e.Value))];
+        }
+    }
 }
 
 /// <summary>
@@ -221,6 +229,9 @@ internal sealed class ApiEmMemoria : IDisposable
         Avaliador = new Mqd.Servico.Avaliacao.Avaliador(
             Avaliacao.Opcoes, Avaliacao.Leitura, Avaliacao.Indicadores, Avaliacao.Cliente, Avaliacao.Repositorio, Avaliacao.Notificador, Avaliacao.Tempo,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Mqd.Servico.Avaliacao.Avaliador>.Instance, Vigente);
+        Executor = new Mqd.Servico.Reprocessamento.ExecutorDeReprocessamentos(
+            Avaliacao.Opcoes, Reprocessamentos, new PeriodoEmMemoria(Log), new SubstituicaoEmMemoria(Avaliacao.Gravador), Avaliacao.Gravador, Avaliacao.Gravador,
+            Avaliacao.Leitura, Vigente, Avaliacao.Tempo, Microsoft.Extensions.Logging.Abstractions.NullLogger<Mqd.Servico.Reprocessamento.ExecutorDeReprocessamentos>.Instance);
         _fabrica = new Fabrica(this);
     }
 
@@ -249,6 +260,10 @@ internal sealed class ApiEmMemoria : IDisposable
     /// <summary>O avaliador que lê a configuração vigente (RN80).</summary>
     public Mqd.Servico.Avaliacao.Avaliador Avaliador { get; }
 
+    public Mqd.Servico.Reprocessamento.ReprocessamentosEmMemoria Reprocessamentos { get; } = new();
+
+    public Mqd.Servico.Reprocessamento.ExecutorDeReprocessamentos Executor { get; }
+
     public void Dispose() => _fabrica.Dispose();
 
     /// <summary>Grava os eventos pelo worker, com o <c>timestamp</c> dado, e guarda cada um no log pela posição.</summary>
@@ -259,8 +274,9 @@ internal sealed class ApiEmMemoria : IDisposable
             e["timestamp"] = quando.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
             var bytes = Encoding.UTF8.GetBytes(e.ToJsonString());
             var offset = Interlocked.Increment(ref _offset);
-            Log.Guardar("mqd.resposta.capturada", 0, offset, bytes);
-            return new MensagemDoLog("mqd.resposta.capturada", 0, offset, bytes);
+            var topico = e["eventType"]?.GetValue<string>() == "paginacao.concluida" ? "mqd.paginacao.concluida" : "mqd.resposta.capturada";
+            Log.Guardar(topico, 0, offset, bytes);
+            return new MensagemDoLog(topico, 0, offset, bytes);
         }).ToList();
         return await Worker.Gravar(mensagens, CancellationToken.None);
     }
@@ -315,7 +331,46 @@ internal sealed class ApiEmMemoria : IDisposable
                 s.AddSingleton<IRepositorioDeConfiguracao>(api.Configuracao);
                 s.AddSingleton(api.Catalogo);
                 s.AddSingleton(api.Vigente);
+                s.AddSingleton<Mqd.Servico.Reprocessamento.IRepositorioDeReprocessamentos>(api.Reprocessamentos);
             });
         }
+    }
+}
+
+/// <summary>O período lido do log em memória, em lotes, pela ordem dos offsets.</summary>
+internal sealed class PeriodoEmMemoria(LogDoCorpoEmMemoria log) : Mqd.Servico.Reprocessamento.ILeituraDoPeriodo
+{
+    public async IAsyncEnumerable<IReadOnlyList<MensagemDoLog>> Ler(DateTimeOffset de, DateTimeOffset ate, int tamanhoDoLote, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancelamento)
+    {
+        await Task.Yield();
+        foreach (var lote in log.Todos().Chunk(tamanhoDoLote))
+        {
+            yield return lote;
+        }
+    }
+}
+
+/// <summary>A substituição sobre o gravador em memória, com a mesma semântica da do ClickHouse.</summary>
+internal sealed class SubstituicaoEmMemoria(GravadorEmMemoria gravador) : Mqd.Servico.Reprocessamento.ISubstituicaoDeResultados
+{
+    public async Task Substituir(string reprocessamentoId, string reguaNova, IReadOnlyList<JsonObject> validacoes, IReadOnlyList<JsonObject> erros, DateTimeOffset agora, CancellationToken cancelamento)
+    {
+        var chaves = validacoes.Select(v => (LinhasEmMemoria.Texto(v, "role"), LinhasEmMemoria.Texto(v, "trace_id"))).ToHashSet();
+        bool Da(JsonObject l) => chaves.Contains((LinhasEmMemoria.Texto(l, "role"), LinhasEmMemoria.Texto(l, "trace_id")));
+        var antigas = LinhasEmMemoria.Finais(gravador, "validacoes", "role", "trace_id").Where(Da).ToList();
+        var reguas = antigas.ToDictionary(a => LinhasEmMemoria.Texto(a, "trace_id"), a => LinhasEmMemoria.Texto(a, "regua_id"));
+        var errosAntigos = gravador.Linhas("erros_validacao").Where(Da).ToList();
+        await gravador.Inserir(
+            "resultados_substituidos",
+            [.. antigas.Select(a => ("validacoes", a)).Concat(errosAntigos.Select(e => ("erros_validacao", e)))
+                .Select(s => Mqd.Servico.Reprocessamento.SubstituicaoNoClickHouse.Substituida(reprocessamentoId, s.Item1, s.Item2, reguas.GetValueOrDefault(LinhasEmMemoria.Texto(s.Item2, "trace_id"), ""), reguaNova, agora))],
+            cancelamento);
+        if (gravador.Tabelas.TryGetValue("erros_validacao", out var linhas))
+        {
+            linhas.RemoveAll(Da);
+        }
+
+        await gravador.Inserir("validacoes", validacoes, cancelamento);
+        await gravador.Inserir("erros_validacao", erros, cancelamento);
     }
 }

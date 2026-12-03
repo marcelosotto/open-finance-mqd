@@ -573,7 +573,11 @@ paths:
                 ate: { type: string, format: date-time }
                 reguaId: { type: string }
       responses:
-        '202': { description: Pedido aceito; acompanhar pelo id }
+        '202':
+          description: Pedido aceito, pendente; acompanhar pelo id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reprocessamento' }
         '422': { $ref: '#/components/responses/Problema' }
   /api/v1/reprocessamentos/{id}:
     get:
@@ -586,7 +590,11 @@ paths:
         - $ref: '#/components/parameters/Usuario'
         - $ref: '#/components/parameters/Perfil'
       responses:
-        '200': { description: Situação, período, régua e offset }
+        '200':
+          description: Situação, período, régua, progresso e IC por endpoint antes e depois
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reprocessamento' }
         '404': { $ref: '#/components/responses/Problema' }
 
 components:
@@ -877,6 +885,24 @@ components:
         atualizadoEm: { type: string, format: date-time }
         evidencia: { type: object, additionalProperties: true, description: RN68 }
         versao: { type: string, description: ETag do alerta }
+
+    Reprocessamento:
+      type: object
+      properties:
+        id: { type: string }
+        estado: { type: string, enum: [pendente, em_andamento, concluido, falhou] }
+        de: { type: string, format: date-time }
+        ate: { type: string, format: date-time }
+        reguaId: { type: string }
+        pedidoEm: { type: string, format: date-time }
+        usuario: { type: string }
+        iniciadoEm: { type: [string, 'null'], format: date-time }
+        concluidoEm: { type: [string, 'null'], format: date-time }
+        lidas: { type: integer, description: Eventos lidos do log }
+        gravadas: { type: integer, description: Respostas do período gravadas com a régua nova }
+        icAntes: { type: [object, 'null'], additionalProperties: { type: [number, 'null'] }, description: IC por endpoint no início }
+        icDepois: { type: [object, 'null'], additionalProperties: { type: [number, 'null'] }, description: IC por endpoint no fim }
+        erro: { type: [string, 'null'] }
 
     Regua:
       type: object

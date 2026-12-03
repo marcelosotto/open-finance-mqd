@@ -135,4 +135,8 @@ internal static class Reguas
 {
     public static Mqd.Dominio.Regua.Regua Com(Mqd.Dominio.Regua.Regua regua, string id) =>
         new(id, regua.Repositorio, regua.CommitDasSpecs, regua.VersaoClienteOficial, regua.Avisos, regua.Schemas);
+
+    /// <summary>A embutida com o <c>amount</c> aceitando uma casa decimal, como uma régua de outro commit mais permissiva.</summary>
+    public static Mqd.Dominio.Regua.Regua Relaxada(string id) =>
+        Com(FormatoDaRegua.Ler(FormatoDaRegua.Escrever(FormatoDaRegua.Embutida()).Replace(@"\\.\\d{2,4}$", @"\\.\\d{1,4}$", StringComparison.Ordinal)), id);
 }

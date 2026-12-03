@@ -12,7 +12,7 @@ public sealed record CorteDosIndicadores(string? Role = null, string? Contrapart
 /// <summary>Um erro de qualidade como as respostas o mostram (RN60, RN62), com o exemplo para a evidência (RN68).</summary>
 public sealed record ErroObservado(
     string Role, string Contraparte, string Endpoint, string Origem, string Campo, string Tipo,
-    DateTimeOffset PrimeiraVez, DateTimeOffset UltimaVez, string PrimeiraEvidencia, string Esperado, string ValorMascarado)
+    DateTimeOffset PrimeiraVez, DateTimeOffset UltimaVez, string PrimeiraEvidencia, string Esperado, string ValorMascarado, bool SoDoReprocessamento = false)
 {
     public string Chave => ChaveDoErro.De(Role, Contraparte, Endpoint, Origem, Campo, Tipo);
 }
@@ -41,7 +41,7 @@ public interface ILeituraDeIndicadores
     /// <summary>Até <paramref name="limite"/> <c>x-fapi-interaction-id</c> do erro, os mais recentes (RN29, RN68).</summary>
     Task<IReadOnlyList<string>> Interacoes(ErroObservado erro, int limite, CancellationToken cancelamento);
 
-    /// <summary>O maior atraso entre a resposta e a validação desde o instante; nulo sem validação.</summary>
+    /// <summary>O maior atraso entre a resposta e a validação desde o instante, sem o reprocessamento (RN77); nulo sem validação.</summary>
     Task<TimeSpan?> Atraso(DateTimeOffset desde, CancellationToken cancelamento);
 }
 
@@ -90,7 +90,8 @@ public sealed class LeituraDeIndicadores(ClienteClickHouse clickHouse, OpcoesDoM
             $"""
             SELECT role, contraparte, endpoint, origem_regra, campo, tipo_oficial,
                    toUnixTimestamp64Milli(min(timestamp)) AS primeira, toUnixTimestamp64Milli(max(timestamp)) AS ultima,
-                   argMin(trace_id, timestamp) AS evidencia, argMax(esperado, timestamp) AS esperado, argMax(valor_mascarado, timestamp) AS valor
+                   argMin(trace_id, timestamp) AS evidencia, argMax(esperado, timestamp) AS esperado, argMax(valor_mascarado, timestamp) AS valor,
+                   countIf(reprocessamento_id = '') = 0 AS so_reprocessado
             FROM {clickHouse.Banco}.erros_validacao FINAL
             GROUP BY role, contraparte, endpoint, origem_regra, campo, tipo_oficial
             """,
@@ -100,7 +101,7 @@ public sealed class LeituraDeIndicadores(ClienteClickHouse clickHouse, OpcoesDoM
             Texto(l, "role"), Texto(l, "contraparte"), Texto(l, "endpoint"), Texto(l, "origem_regra"), Texto(l, "campo"), Texto(l, "tipo_oficial"),
             DateTimeOffset.FromUnixTimeMilliseconds(ClienteClickHouse.Inteiro(l["primeira"])),
             DateTimeOffset.FromUnixTimeMilliseconds(ClienteClickHouse.Inteiro(l["ultima"])),
-            Texto(l, "evidencia"), Texto(l, "esperado"), Texto(l, "valor"))).ToList();
+            Texto(l, "evidencia"), Texto(l, "esperado"), Texto(l, "valor"), ClienteClickHouse.Inteiro(l["so_reprocessado"]) == 1)).ToList();
     }
 
     public async Task<long> ValidadasDesde(string role, string contraparte, string endpoint, DateTimeOffset desde, CancellationToken cancelamento)
@@ -144,7 +145,7 @@ public sealed class LeituraDeIndicadores(ClienteClickHouse clickHouse, OpcoesDoM
         var linhas = await clickHouse.Consultar(
             $"""
             SELECT count() AS total, max(toUnixTimestamp64Milli(validado_em) - toUnixTimestamp64Milli(timestamp)) AS atraso
-            FROM {clickHouse.Banco}.validacoes WHERE validado_em >= parseDateTime64BestEffort({"{desde:String}"}, 3, 'UTC')
+            FROM {clickHouse.Banco}.validacoes WHERE validado_em >= parseDateTime64BestEffort({"{desde:String}"}, 3, 'UTC') AND reprocessamento_id = ''
             """,
             new Dictionary<string, string> { ["desde"] = Data(desde) },
             cancelamento).ConfigureAwait(false);

@@ -55,9 +55,13 @@ public static class Composicao
                 opcoes, sp.GetRequiredService<ValidacaoVigente>(), sp.GetRequiredService<IDeduplicacao>(), sp.GetRequiredService<ICotaPorHora>(),
                 sp.GetRequiredService<IGravadorDeLinhas>(), sp.GetRequiredService<MetricasDoWorker>()));
             servicos.AddHostedService<WorkerDeValidacao>();
+            servicos.TryAddSingleton<Reprocessamento.ILeituraDoPeriodo, Reprocessamento.LeituraDoPeriodoNoKafka>();
+            servicos.TryAddSingleton<Reprocessamento.ISubstituicaoDeResultados, Reprocessamento.SubstituicaoNoClickHouse>();
+            servicos.AddSingleton<Reprocessamento.ExecutorDeReprocessamentos>();
+            servicos.AddHostedService(sp => sp.GetRequiredService<Reprocessamento.ExecutorDeReprocessamentos>());
         }
 
-        if (opcoes.Tem("api") || opcoes.Tem("avaliador"))
+        if (opcoes.Tem("api") || opcoes.Tem("avaliador") || opcoes.Tem("worker"))
         {
             AdicionarIndicadores(servicos, opcoes);
         }
@@ -86,11 +90,13 @@ public static class Composicao
         if (opcoes.Mongo.Conexao.Length == 0)
         {
             servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoEmMemoria>();
+            servicos.TryAddSingleton<Reprocessamento.IRepositorioDeReprocessamentos, Reprocessamento.ReprocessamentosEmMemoria>();
         }
         else
         {
             servicos.TryAddSingleton<MongoDB.Driver.IMongoClient>(_ => new MongoDB.Driver.MongoClient(opcoes.Mongo.Conexao));
             servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoNoMongo>();
+            servicos.TryAddSingleton<Reprocessamento.IRepositorioDeReprocessamentos, Reprocessamento.ReprocessamentosNoMongo>();
         }
 
         servicos.TryAddSingleton<ConfiguracaoVigente>();

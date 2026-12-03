@@ -9,8 +9,11 @@ public enum EstadoDoErro
     Reaberto,
 }
 
-/// <summary>O que as respostas mostram do erro: a primeira e a última vez e a primeira evidência (RN62).</summary>
-public sealed record ObservacaoDoErro(string Chave, DateTimeOffset PrimeiraVez, DateTimeOffset UltimaVez, string PrimeiraEvidencia);
+/// <summary>
+/// O que as respostas mostram do erro: a primeira e a última vez e a primeira evidência (RN62). <c>SoDoReprocessamento</c>:
+/// todas as ocorrências vieram de um reprocessamento, que não conta como erro novo (RN77).
+/// </summary>
+public sealed record ObservacaoDoErro(string Chave, DateTimeOffset PrimeiraVez, DateTimeOffset UltimaVez, string PrimeiraEvidencia, bool SoDoReprocessamento = false);
 
 /// <summary>O estado guardado do erro, com o instante em que foi dado como resolvido.</summary>
 public sealed record SituacaoDoErro(string Chave, EstadoDoErro Estado, DateTimeOffset PrimeiraVez, DateTimeOffset UltimaVez, string PrimeiraEvidencia, DateTimeOffset? ResolvidoEm)
@@ -52,7 +55,8 @@ public static class CicloDoErro
         var primeira = anterior is null || observacao.PrimeiraVez < anterior.PrimeiraVez ? observacao.PrimeiraVez : anterior.PrimeiraVez;
         var evidencia = anterior is null || observacao.PrimeiraVez < anterior.PrimeiraVez ? observacao.PrimeiraEvidencia : anterior.PrimeiraEvidencia;
         var ultima = anterior is null || observacao.UltimaVez > anterior.UltimaVez ? observacao.UltimaVez : anterior.UltimaVez;
-        var situacao = new SituacaoDoErro(observacao.Chave, anterior?.Estado ?? EstadoDoErro.Novo, primeira, ultima, evidencia, anterior?.ResolvidoEm);
+        var inicial = observacao.SoDoReprocessamento ? EstadoDoErro.Ativo : EstadoDoErro.Novo;
+        var situacao = new SituacaoDoErro(observacao.Chave, anterior?.Estado ?? inicial, primeira, ultima, evidencia, anterior?.ResolvidoEm);
 
         if (situacao.Estado == EstadoDoErro.Resolvido)
         {

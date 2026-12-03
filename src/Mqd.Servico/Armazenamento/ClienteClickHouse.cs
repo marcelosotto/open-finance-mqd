@@ -19,6 +19,9 @@ public sealed class ClienteClickHouse(HttpClient http, OpcoesDoMqd opcoes) : IGr
 
     public Task Executar(string sql, CancellationToken cancelamento) => Enviar(sql, null, null, cancelamento);
 
+    /// <summary>Um comando com os parâmetros <c>{nome:Tipo}</c>, como o <c>DELETE</c> leve do reprocessamento.</summary>
+    public Task Executar(string sql, IReadOnlyDictionary<string, string> parametros, CancellationToken cancelamento) => Enviar(sql, null, parametros, cancelamento);
+
     /// <summary>Um insert por tabela, em <c>JSONEachRow</c>.</summary>
     public async Task Inserir(string tabela, IReadOnlyCollection<JsonObject> linhas, CancellationToken cancelamento)
     {

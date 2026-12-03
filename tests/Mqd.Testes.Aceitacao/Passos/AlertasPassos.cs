@@ -217,11 +217,4 @@ public sealed class AlertasPassos
         await Avaliar();
         Assert.DoesNotContain(await _avaliacao.Alertas(), a => a.Gatilho.ToString() == gatilho && a.Alvo == Gatilhos.CondicaoClienteOficial);
     }
-
-    private const string MotivoDoReprocessamento = "Adiado: o reprocessamento é da spec 008 (spec 006, Clarifications).";
-
-    [When("um período é reprocessado e mostra erros novos")]
-    [Then("nenhum alerta deve abrir")]
-    public static void Adiado() => Assert.Skip(MotivoDoReprocessamento);
-
 }

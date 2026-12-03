@@ -141,6 +141,25 @@ public static class Migracoes
             ORDER BY (recebido_em, produtor)
             TTL toDateTime(recebido_em) + INTERVAL {retencaoDoLogDeIngestaoEmDias} DAY
             """)),
+        new(7, "reprocessamento_em_validacoes", $"ALTER TABLE {banco}.validacoes ADD COLUMN reprocessamento_id String DEFAULT ''"),
+        new(8, "reprocessamento_em_erros", $"ALTER TABLE {banco}.erros_validacao ADD COLUMN reprocessamento_id String DEFAULT ''"),
+        new(9, "resultados_substituidos", string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE {banco}.resultados_substituidos
+            (
+                substituida_em DateTime64(3, 'UTC'),
+                reprocessamento_id String,
+                tabela LowCardinality(String),
+                role LowCardinality(String),
+                trace_id String,
+                regua_antiga LowCardinality(String),
+                regua_nova LowCardinality(String),
+                linha String
+            )
+            ENGINE = ReplacingMergeTree
+            PARTITION BY toYYYYMM(substituida_em)
+            ORDER BY (reprocessamento_id, tabela, role, trace_id, cityHash64(linha))
+            TTL toDateTime(substituida_em) + INTERVAL {retencaoEmDias} DAY
+            """)),
     ];
 
     public static async Task<IReadOnlyList<int>> Aplicar(ClienteClickHouse cliente, OpcoesDoClickHouse retencao, CancellationToken cancelamento)
