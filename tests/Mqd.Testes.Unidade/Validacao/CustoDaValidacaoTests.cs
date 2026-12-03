@@ -9,6 +9,7 @@ using Mqd.Validacao;
 namespace Mqd.Testes.Unidade.Validacao;
 
 /// <summary>SC-003 da spec 002 (RNF13): página de 1.000 transações, com o dobro da meta de folga para o contêiner dos portões.</summary>
+[Collection(SemParalelismo.Nome)]
 public sealed class CustoDaValidacaoTests
 {
     private const string Transacoes = "/open-banking/accounts/v2/accounts/{accountId}/transactions";

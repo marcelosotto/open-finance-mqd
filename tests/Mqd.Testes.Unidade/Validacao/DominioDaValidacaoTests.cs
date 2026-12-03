@@ -40,16 +40,25 @@ public sealed class CodigosTests
 public sealed class CaminhoNormalizadoTests
 {
     [Theory]
-    [InlineData("/data/0/transactionAmount/amount", null, "data.transactionAmount.amount")]
-    [InlineData("/data/12", "creditDebitType", "data.creditDebitType")]
-    [InlineData("", "data", "data")]
-    [InlineData("", null, "")]
-    [InlineData("/meta/lista/3", null, "meta.lista.3")]
-    [InlineData("/data/x~1y/a~0b", null, "data.x/y.a~b")]
-    [InlineData("/data/0a", null, "data.0a")]
-    [InlineData("/data//0", null, "data.")]
-    public void Normaliza_como_no_oficial(string ponteiro, string? ausente, string esperado) =>
-        Assert.Equal(esperado, CaminhoNormalizado.De(ponteiro, ausente));
+    [InlineData("/data/0/transactionAmount/amount", "data.transactionAmount.amount")]
+    [InlineData("/data/12", "data")]
+    [InlineData("", "(root)")]
+    [InlineData("/meta/lista/3", "meta.lista.3")]
+    [InlineData("/data/x~1y/a~0b", "data.x/y.a~b")]
+    [InlineData("/data/0a", "data.0a")]
+    [InlineData("/data//0", "data.")]
+    public void Normaliza_como_no_oficial(string ponteiro, string esperado) =>
+        Assert.Equal(esperado, CaminhoNormalizado.De(ponteiro));
+
+    [Theory]
+    [InlineData("required", "/data/2", "data")]
+    [InlineData("required", "", "(root)")]
+    [InlineData("additionalProperties", "/data/0/extra", "data")]
+    [InlineData("additionalProperties", "/extra", "(root)")]
+    [InlineData("additionalProperties", "", "(root)")]
+    [InlineData("pattern", "/data/0/a", "data.a")]
+    public void Campo_de_required_e_de_campo_a_mais_e_o_do_pai(string palavra, string ponteiro, string esperado) =>
+        Assert.Equal(esperado, CaminhoNormalizado.Campo(new FalhaDeSchema(palavra, palavra, ponteiro, null, null, "")));
 
     [Fact]
     public void Exemplo_acrescenta_o_campo_ausente_com_escape()
@@ -173,7 +182,7 @@ public sealed class AgrupadorDeErrosTests
 
         Assert.Equal(2, erros.Count);
         Assert.Equal(new ErroDeQualidade(OrigemDaRegra.Schema, "data.transactionAmount.amount", "pattern", "pattern", 37, "/data/0/transactionAmount/amount", "1500.5", "^x$"), erros[0]);
-        Assert.Equal(new ErroDeQualidade(OrigemDaRegra.Schema, "data.creditDebitType", "required", "required", 2, "/data/2/creditDebitType", "", "campo obrigatório"), erros[1]);
+        Assert.Equal(new ErroDeQualidade(OrigemDaRegra.Schema, "data", "required", "required", 2, "/data/2/creditDebitType", "", "campo obrigatório"), erros[1]);
     }
 }
 

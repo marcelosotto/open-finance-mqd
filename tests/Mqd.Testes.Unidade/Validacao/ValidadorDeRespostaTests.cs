@@ -52,7 +52,7 @@ public sealed class ValidadorDeRespostaTests
 
     public static TheoryData<string, string, string, string> Defeitos => new()
     {
-        { "remove:completedAuthorisedPaymentType", "required", "required", "data.completedAuthorisedPaymentType" },
+        { "remove:completedAuthorisedPaymentType", "required", "required", "data" },
         { "transactionAmount.amount=1500.5", "pattern", "pattern", "data.transactionAmount.amount" },
         { "creditDebitType=C", "enum", "enum", "data.creditDebitType" },
         { "transactionDateTime=2026-01-01T10:00:00Z", "pattern", "pattern", "data.transactionDateTime" },

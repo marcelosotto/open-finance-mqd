@@ -46,6 +46,15 @@ public sealed class ValidadorDeSchemaTests
         new ValidadorDeSchema().Validar(JsonDocument.Parse(corpo).RootElement, Schema(schema)).ToList();
 
     [Fact]
+    public void Tipo_errado_encerra_o_no_como_no_oficial()
+    {
+        var falha = Assert.Single(Validar("""{"data":[{"a":10,"b":7}]}"""), f => f.CaminhoDaInstancia == "/data/0/b");
+
+        Assert.Equal("invalid_type", falha.TipoOficial);
+        Assert.DoesNotContain(Validar("""{"data":[{"a":10,"b":7}]}"""), f => f.TipoOficial is "enum" or "pattern");
+    }
+
+    [Fact]
     public void Corpo_valido_nao_tem_falha() =>
         Assert.Empty(Validar("""{"data":[{"a":"10.00","b":"Y","c":1,"d":"ab","e":"2026-01-01","m":[[1]]}]}"""));
 

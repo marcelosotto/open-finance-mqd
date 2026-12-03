@@ -14,7 +14,7 @@ public static class AgrupadorDeErros
         var posicao = new Dictionary<(string Campo, string Tipo), int>();
         foreach (var falha in falhas)
         {
-            var campo = CaminhoNormalizado.De(falha.CaminhoDaInstancia, falha.CampoAusente);
+            var campo = CaminhoNormalizado.Campo(falha);
             if (posicao.TryGetValue((campo, falha.TipoOficial), out var indice))
             {
                 linhas[indice] = linhas[indice] with { Ocorrencias = linhas[indice].Ocorrencias + 1 };

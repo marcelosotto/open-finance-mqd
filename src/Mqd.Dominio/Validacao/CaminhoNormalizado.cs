@@ -1,11 +1,15 @@
 namespace Mqd.Dominio.Validacao;
 
 /// <summary>
-/// Campo do erro como no oficial (RN22): com <c>data</c> no caminho, sem os índices de lista; em
-/// <c>required</c>, com o nome do campo ausente no fim do caminho do pai.
+/// Campo do erro como no oficial (RN22, conferido pelo corpus de paridade da spec 011): com <c>data</c> no caminho,
+/// sem os índices de lista; em <c>required</c> e em <c>additionalProperties</c>, o caminho do objeto pai, sem o nome
+/// do campo ausente ou a mais; na raiz, <c>(root)</c>.
 /// </summary>
 public static class CaminhoNormalizado
 {
+    /// <summary>O campo que o cliente oficial dá a um erro na raiz do corpo.</summary>
+    public const string Raiz = "(root)";
+
     /// <summary>Os segmentos de um ponteiro JSON, já sem os escapes <c>~1</c> e <c>~0</c>.</summary>
     public static IReadOnlyList<string> Segmentos(string ponteiro)
     {
@@ -16,12 +20,12 @@ public static class CaminhoNormalizado
     }
 
     /// <summary>O campo normalizado de um ponteiro da instância.</summary>
-    public static string De(string ponteiro, string? campoAusente = null)
+    public static string De(string ponteiro)
     {
         var segmentos = Segmentos(ponteiro).ToList();
-        if (campoAusente is not null)
+        if (segmentos.Count == 0)
         {
-            segmentos.Add(campoAusente);
+            return Raiz;
         }
 
         if (segmentos.Contains("data", StringComparer.Ordinal))
@@ -30,6 +34,19 @@ public static class CaminhoNormalizado
         }
 
         return string.Join('.', segmentos);
+    }
+
+    /// <summary>
+    /// O campo de uma falha: em <c>additionalProperties</c>, o ponteiro aponta o campo a mais, e o campo é o do pai;
+    /// em <c>required</c>, o ponteiro já é o do pai.
+    /// </summary>
+    public static string Campo(FalhaDeSchema falha)
+    {
+        ArgumentNullException.ThrowIfNull(falha);
+        var ponteiro = falha.PalavraChave == "additionalProperties" && falha.CaminhoDaInstancia.LastIndexOf('/') is var barra and >= 0
+            ? falha.CaminhoDaInstancia[..barra]
+            : falha.CaminhoDaInstancia;
+        return De(ponteiro);
     }
 
     /// <summary>O ponteiro de exemplo, com o campo ausente no fim quando houver.</summary>

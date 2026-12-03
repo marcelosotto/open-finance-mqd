@@ -17,17 +17,23 @@ Funcionalidade: Validar o corpo com a régua do MQD oficial
 
     Exemplos:
       | alteracao                                              | tipo                            | palavra              | campo                               |
-      | o campo "completedAuthorisedPaymentType" é removido    | required                        | required             | data.completedAuthorisedPaymentType |
+      | o campo "completedAuthorisedPaymentType" é removido    | required                        | required             | data                                |
       | "transactionAmount.amount" vira "1500.5"               | pattern                         | pattern              | data.transactionAmount.amount       |
       | "creditDebitType" vira "C"                             | enum                            | enum                 | data.creditDebitType                |
       | "transactionDateTime" perde os milissegundos           | pattern                         | pattern              | data.transactionDateTime            |
-      | um campo "extra" entra onde a spec proíbe              | additional_property_not_allowed | additionalProperties | data.extra                          |
+      | um campo "extra" entra onde a spec proíbe              | additional_property_not_allowed | additionalProperties | data                                |
 
   # RN24
   Cenário: Número onde a spec pede texto
     Dado uma resposta válida de "/open-banking/loans/v2/contracts/{contractId}/payments"
     Quando "paidAmount" vira o número 10
     Então deve haver o erro "invalid_type" com a palavra-chave "type"
+
+  # RNF05, RN22, RN24 (spec 011)
+  Cenário: O corpus de paridade dá o mesmo resultado do cliente oficial
+    Dado o corpus de paridade e o resultado gravado do cliente oficial "v.2.3.3"
+    Quando cada caso do corpus é validado
+    Então nenhum caso deve divergir do cliente oficial no veredito, no campo ou no tipo
 
   # RN25
   Cenário: 37 registros com o mesmo erro viram uma linha

@@ -66,7 +66,9 @@ public sealed class ValidadorDeSchema : IValidadorDeSchema
             }
 
             var instancia = no.InstanceLocation.ToString();
-            foreach (var (palavra, _) in no.Errors ?? new Dictionary<string, string>())
+            var erros = no.Errors ?? new Dictionary<string, string>();
+            // Como no oficial, o tipo errado encerra a avaliação do nó: enum, pattern e os demais não contam (spec 011).
+            foreach (var palavra in erros.ContainsKey("type") ? ["type"] : (IEnumerable<string>)erros.Keys)
             {
                 Registrar(palavra, caminho, noDoSchema, instancia);
             }

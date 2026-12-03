@@ -19,6 +19,8 @@ namespace Mqd.Ferramentas
               regua conferir      [--lock specs.lock.json] [--pasta .specs/<commit>] [--saida <regua.json>] [--avisos config/avisos-aceitos.json]
               cobertura conferir  --relatorios <glob> [--dominio 100] [--total 80] [--filtro-dominio "A.*;B.*"]
               anonimato varrer    [--termos <arquivo>] [--raiz .]
+              paridade corpus     [--lock specs.lock.json] [--pasta .specs/<commit>] [--regua <regua.json>] [--saida tests/Paridade/corpus.json]
+              paridade oficial    --url <cliente oficial> --relatorios <pasta> [--corpus tests/Paridade/corpus.json] [--saida tests/Paridade/resultado-do-oficial.json] [--cliente v.2.3.3] [--commit-do-cliente <sha>] [--espera 300]
             """;
 
         public static async Task<int> Executar(string[] args, TextWriter saida, HttpMessageHandler? handler = null)
@@ -35,10 +37,12 @@ namespace Mqd.Ferramentas
                     "regua conferir" => await ComandosDaRegua.Conferir(opcoes, saida).ConfigureAwait(false),
                     "cobertura conferir" => await ConferirCobertura.Executar(opcoes, saida).ConfigureAwait(false),
                     "anonimato varrer" => await VarrerAnonimato.Executar(opcoes, saida).ConfigureAwait(false),
+                    "paridade corpus" => await ComandosDaParidade.Corpus(opcoes, saida).ConfigureAwait(false),
+                    "paridade oficial" => await ComandosDaParidade.Oficial(opcoes, saida, handler).ConfigureAwait(false),
                     _ => await MostrarAjuda(saida).ConfigureAwait(false),
                 };
             }
-            catch (Exception erro) when (erro is TravaInvalidaException or ConversaoInvalidaException or FileNotFoundException or DirectoryNotFoundException)
+            catch (Exception erro) when (erro is TravaInvalidaException or ConversaoInvalidaException or FileNotFoundException or DirectoryNotFoundException or InvalidDataException)
             {
                 await saida.WriteLineAsync($"FALHA {erro.Message}").ConfigureAwait(false);
                 return 1;
