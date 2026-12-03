@@ -7,6 +7,12 @@ namespace Mqd.Servico.Api;
 /// <summary>O critério de <c>POST /api/v1/validacoes/consultas</c>, já conferido.</summary>
 public sealed record CriterioDaConsulta(string Tipo, IReadOnlyList<string> Valores, DateTimeOffset De, DateTimeOffset Ate, string? Role, int Limite, int Deslocamento);
 
+/// <summary>
+/// O recorte da lista de erros: papel, contraparte, endpoint e o período das ocorrências; com <c>PorImpacto</c>, os erros
+/// que mais respostas tiraram da nota vêm primeiro (spec 012).
+/// </summary>
+public sealed record FiltroDosErros(string? Role = null, string? Contraparte = null, string? Endpoint = null, DateTimeOffset? De = null, DateTimeOffset? Ate = null, bool PorImpacto = false);
+
 /// <summary>As leituras das validações e dos erros pela API, nas colunas de <c>validacoes</c> e <c>erros_validacao</c>.</summary>
 public interface ILeituraDeResultados
 {
@@ -14,7 +20,7 @@ public interface ILeituraDeResultados
 
     Task<IReadOnlyList<JsonObject>> ErrosDaValidacao(string fapiInteractionId, string role, CancellationToken cancelamento);
 
-    Task<IReadOnlyList<JsonObject>> Erros(string? role, string? contraparte, string? endpoint, int limite, int deslocamento, CancellationToken cancelamento);
+    Task<IReadOnlyList<JsonObject>> Erros(FiltroDosErros filtro, int limite, int deslocamento, CancellationToken cancelamento);
 
     Task<IReadOnlyList<JsonObject>> Consultar(CriterioDaConsulta criterio, CancellationToken cancelamento);
 
@@ -57,17 +63,31 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeitura
             cancelamento).ConfigureAwait(false);
 
     /// <summary>Os erros de qualidade (RN60, RN62): papel × contraparte × endpoint × origem × campo × tipo.</summary>
-    public async Task<IReadOnlyList<JsonObject>> Erros(string? role, string? contraparte, string? endpoint, int limite, int deslocamento, CancellationToken cancelamento)
+    public async Task<IReadOnlyList<JsonObject>> Erros(FiltroDosErros filtro, int limite, int deslocamento, CancellationToken cancelamento)
     {
+        ArgumentNullException.ThrowIfNull(filtro);
         var parametros = new Dictionary<string, string>
         {
             ["limite"] = (limite + 1).ToString(CultureInfo.InvariantCulture),
             ["deslocamento"] = deslocamento.ToString(CultureInfo.InvariantCulture),
         };
         var filtros = new List<string> { "1" };
-        Filtrar(filtros, parametros, "role", role);
-        Filtrar(filtros, parametros, "contraparte", contraparte);
-        Filtrar(filtros, parametros, "endpoint", endpoint);
+        Filtrar(filtros, parametros, "role", filtro.Role);
+        Filtrar(filtros, parametros, "contraparte", filtro.Contraparte);
+        Filtrar(filtros, parametros, "endpoint", filtro.Endpoint);
+        if (filtro.De is { } de)
+        {
+            parametros["de"] = de.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            filtros.Add("timestamp >= parseDateTime64BestEffort({de:String}, 3, 'UTC')");
+        }
+
+        if (filtro.Ate is { } ate)
+        {
+            parametros["ate"] = ate.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            filtros.Add("timestamp < parseDateTime64BestEffort({ate:String}, 3, 'UTC')");
+        }
+
+        var ordem = filtro.PorImpacto ? "respostas DESC, ultima DESC" : "ultima DESC";
         return await clickHouse.Consultar(
             $"""
             SELECT role, contraparte, endpoint, origem_regra, campo, tipo_oficial,
@@ -76,7 +96,7 @@ public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeitura
             FROM {clickHouse.Banco}.erros_validacao FINAL
             WHERE {string.Join(" AND ", filtros)}
             GROUP BY role, contraparte, endpoint, origem_regra, campo, tipo_oficial
-            ORDER BY ultima DESC, role, contraparte, endpoint, origem_regra, campo, tipo_oficial
+            ORDER BY {ordem}, role, contraparte, endpoint, origem_regra, campo, tipo_oficial
             LIMIT {"{limite:UInt32}"} OFFSET {"{deslocamento:UInt32}"}
             """,
             parametros,

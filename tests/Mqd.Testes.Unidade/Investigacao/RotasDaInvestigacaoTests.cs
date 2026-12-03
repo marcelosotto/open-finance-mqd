@@ -33,6 +33,31 @@ public sealed class RotasDaInvestigacaoTests : IDisposable
     }
 
     [Fact]
+    public async Task Erros_no_periodo_e_por_impacto()
+    {
+        var corpo = EventosDeTeste.CorpoComAmountInvalido();
+        corpo["data"]![0]!["creditDebitType"] = "X";
+        await _api.Gravar(Agora.AddDays(-20), Invalida());
+        await _api.Gravar(Agora.AddHours(-2), EventosDeTeste.Resposta(corpo), EventosDeTeste.Resposta(EventosDeTeste.CorpoComAmountInvalido()));
+        await _api.Gravar(Agora.AddHours(-1), EventosDeTeste.Resposta(EventosDeTeste.CorpoComAmountInvalido()));
+
+        var de = Uri.EscapeDataString(Agora.AddDays(-1).ToString("O"));
+        var ate = Uri.EscapeDataString(Agora.ToString("O"));
+        var (status, erros, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?contraparte={EventosDeTeste.BancoBeta}&de={de}&ate={ate}&ordem=impacto");
+        Assert.Equal(HttpStatusCode.OK, status);
+        var itens = erros!["itens"]!.AsArray();
+        Assert.Equal(2, itens.Count);
+        Assert.EndsWith("amount", itens[0]!["campo"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(3, itens[0]!["respostas"]!.GetValue<int>());
+        Assert.Equal(1, itens[1]!["respostas"]!.GetValue<int>());
+
+        var (_, recentes, _) = await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?contraparte={EventosDeTeste.BancoBeta}&de={de}");
+        Assert.Equal(2, recentes!["itens"]!.AsArray().Count);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.Pedir(HttpMethod.Get, "/api/v1/erros?ordem=campo")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.Pedir(HttpMethod.Get, $"/api/v1/erros?de={ate}&ate={de}")).Status);
+    }
+
+    [Fact]
     public async Task O_erro_traz_a_evidencia_as_afetadas_e_as_interacoes_por_hora()
     {
         var primeira = Invalida();

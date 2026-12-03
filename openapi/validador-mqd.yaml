@@ -207,6 +207,7 @@ paths:
         - $ref: '#/components/parameters/De'
         - $ref: '#/components/parameters/Ate'
         - { name: granularidade, in: query, schema: { type: string, enum: [hora, dia], default: hora } }
+        - { name: agrupar, in: query, description: 'Uma linha por família ou por endpoint no período inteiro, em vez da série (spec 012).', schema: { type: string, enum: [family, endpoint] } }
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/Usuario'
         - $ref: '#/components/parameters/Perfil'
@@ -219,6 +220,7 @@ paths:
                 type: object
                 properties:
                   itens: { type: array, items: { $ref: '#/components/schemas/Conformidade' } }
+                  limiares: { $ref: '#/components/schemas/Limiares' }
 
   /api/v1/indicadores/saude:
     get:
@@ -257,6 +259,7 @@ paths:
                 type: object
                 properties:
                   itens: { type: array, items: { $ref: '#/components/schemas/Conformidade' } }
+                  limiares: { $ref: '#/components/schemas/Limiares' }
 
   /api/v1/endpoints-nao-suportados:
     get:
@@ -298,6 +301,9 @@ paths:
         - $ref: '#/components/parameters/RoleOpcional'
         - { name: contraparte, in: query, schema: { type: string, format: uuid } }
         - { name: endpoint, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - { name: ordem, in: query, description: 'recentes (padrão) ou impacto: os erros que mais respostas tiraram da nota primeiro (spec 012).', schema: { type: string, enum: [recentes, impacto] } }
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/CorrelationId'
@@ -363,6 +369,7 @@ paths:
       parameters:
         - { name: estado, in: query, schema: { type: string, enum: [aberto, reconhecido, encerrado] } }
         - { name: nivel, in: query, schema: { type: string, enum: [informativo, amarelo, vermelho] } }
+        - { name: contraparte, in: query, schema: { type: string, format: uuid } }
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/CorrelationId'
@@ -866,6 +873,16 @@ components:
               iqf: { type: [number, 'null'] }
               ia: { type: [number, 'null'] }
               classificacao: { type: [string, 'null'] }
+
+    Limiares:
+      type: object
+      description: Os limiares do semáforo e da amostra (RN55, RN56).
+      properties:
+        verde: { type: number }
+        amarelo: { type: number }
+        oficial: { type: number }
+        coberturaMinima: { type: number }
+        validadasMinimas: { type: integer }
 
     Conformidade:
       type: object

@@ -56,6 +56,41 @@ public sealed class ApiDoBackOfficeTests(Infraestrutura infra)
         Assert.Equal((false, evento["body"]!.ToJsonString()), (json["mascarado"]!.GetValue<bool>(), json["corpo"]!.ToJsonString()));
     }
 
+    /// <summary>Spec 012: o zoom da instituição no ClickHouse de verdade, com os erros por impacto e a conformidade agrupada.</summary>
+    [Fact]
+    public async Task Zoom_da_instituicao_com_erros_por_impacto_e_conformidade_por_familia()
+    {
+        await using var fabrica = new FabricaCompleta(infra, "mqd_zoom");
+        using var cliente = fabrica.Cliente();
+        var eventos = Enumerable.Range(0, 3).Select(_ => EventosDeTeste.Resposta(EventosDeTeste.CorpoComAmountInvalido())).ToArray();
+        using var envio = await cliente.PostAsync(new Uri("/ingestao/v1/resposta.capturada", UriKind.Relative), EventosDeTeste.Lote(eventos), Cancelamento);
+        Assert.Equal(HttpStatusCode.Accepted, envio.StatusCode);
+        foreach (var evento in eventos)
+        {
+            await Esperar(cliente, $"/api/v1/validacoes/{evento["fapiInteractionId"]}");
+        }
+
+        var de = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"));
+        var ate = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(1).ToString("O"));
+        var erros = await Ler(cliente, $"/api/v1/erros?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}&de={de}&ate={ate}&ordem=impacto");
+        var primeiro = erros["itens"]!.AsArray()[0]!;
+        Assert.Equal(3, primeiro["respostas"]!.GetValue<int>());
+        Assert.Empty((await Ler(cliente, $"/api/v1/erros?contraparte={EventosDeTeste.BancoBeta}&ate={de}"))["itens"]!.AsArray());
+
+        var porFamilia = await Ler(cliente, $"/api/v1/indicadores/conformidade?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}&agrupar=family&de={de}&ate={ate}");
+        var familia = Assert.Single(porFamilia["itens"]!.AsArray())!;
+        Assert.Equal(("accounts", 3, 0.0), (familia["family"]!.GetValue<string>(), familia["validadas"]!.GetValue<int>(), familia["ic"]!.GetValue<double>()));
+        Assert.Equal(0.95, porFamilia["limiares"]!["oficial"]!.GetValue<double>());
+    }
+
+    private static async Task<JsonNode> Ler(HttpClient cliente, string caminho)
+    {
+        using var resposta = await cliente.GetAsync(new Uri(caminho, UriKind.Relative), Cancelamento);
+        var texto = await resposta.Content.ReadAsStringAsync(Cancelamento);
+        Assert.True(resposta.StatusCode == HttpStatusCode.OK, $"{caminho}: {(int)resposta.StatusCode} {texto}");
+        return JsonNode.Parse(texto)!;
+    }
+
     private static async Task Esperar(HttpClient cliente, string caminho)
     {
         var limite = DateTime.UtcNow.AddSeconds(90);

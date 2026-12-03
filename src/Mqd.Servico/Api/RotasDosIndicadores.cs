@@ -65,25 +65,51 @@ public static class RotasDosIndicadores
         }).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Conformidade(string? role, string? contraparte, string? family, string? endpoint, DateTimeOffset? de, DateTimeOffset? ate, string? granularidade, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente, TimeProvider tempo)
+    /// <summary>
+    /// A série por hora ou por dia; com <c>agrupar</c> (<c>family</c> ou <c>endpoint</c>), uma linha por grupo no período
+    /// inteiro, para achar onde a nota cai (spec 012). Os limiares vêm junto, para a tela explicar a cor.
+    /// </summary>
+    private static async Task<IResult> Conformidade(string? role, string? contraparte, string? family, string? endpoint, DateTimeOffset? de, DateTimeOffset? ate, string? granularidade, string? agrupar, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente, TimeProvider tempo)
     {
         var fim = ate ?? tempo.GetUtcNow();
         var inicio = de ?? fim.AddHours(-24);
-        if (role is not (null or "CLIENT" or "SERVER") || granularidade is not (null or "hora" or "dia") || fim <= inicio || fim - inicio > JanelaMaxima)
+        if (role is not (null or "CLIENT" or "SERVER") || granularidade is not (null or "hora" or "dia") || agrupar is not (null or "family" or "endpoint") || fim <= inicio || fim - inicio > JanelaMaxima)
         {
-            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "role CLIENT ou SERVER, granularidade hora ou dia e janela de até 90 dias.");
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "role CLIENT ou SERVER, granularidade hora ou dia, agrupar family ou endpoint e janela de até 90 dias.");
         }
 
         var limiares = vigente.Atual.Limiares();
+        var corte = new CorteDosIndicadores(role, contraparte, family, endpoint);
         return await Tentar(contexto, async () =>
         {
-            var serie = await leitura.Serie(new CorteDosIndicadores(role, contraparte, family, endpoint), inicio, fim, granularidade == "dia", contexto.RequestAborted).ConfigureAwait(false);
+            if (agrupar is not null)
+            {
+                var grupos = await leitura.Agrupada(corte, agrupar == "family" ? "familia" : "endpoint", inicio, fim, contexto.RequestAborted).ConfigureAwait(false);
+                return Results.Json(new JsonObject
+                {
+                    ["itens"] = new JsonArray([.. grupos.Select(g => (JsonNode)Item(inicio, role, contraparte, agrupar == "family" ? g.Key : family, agrupar == "endpoint" ? g.Key : endpoint, g.Value, limiares))]),
+                    ["limiares"] = Limiares(limiares),
+                });
+            }
+
+            var serie = await leitura.Serie(corte, inicio, fim, granularidade == "dia", contexto.RequestAborted).ConfigureAwait(false);
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. serie.Select(p => (JsonNode)Item(p.Periodo, role, contraparte, family, endpoint, p.Contagem, limiares))]),
+                ["limiares"] = Limiares(limiares),
             });
         }).ConfigureAwait(false);
     }
+
+    /// <summary>Os limiares do semáforo e da amostra (RN55, RN56).</summary>
+    internal static JsonObject Limiares(Limiares limiares) => new()
+    {
+        ["verde"] = limiares.Verde,
+        ["amarelo"] = limiares.Amarelo,
+        ["oficial"] = Dominio.Indicadores.Limiares.Oficial,
+        ["coberturaMinima"] = limiares.CoberturaMinima,
+        ["validadasMinimas"] = limiares.ValidadasMinimas,
+    };
 
     private static async Task<IResult> Instituicoes(string? role, string? mes, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente)
     {
@@ -100,6 +126,7 @@ public static class RotasDosIndicadores
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. porTransmissora.Select(t => (JsonNode)Item(inicio, "CLIENT", t.Key, null, null, t.Value, limiares))]),
+                ["limiares"] = Limiares(limiares),
             });
         }).ConfigureAwait(false);
     }
@@ -132,7 +159,7 @@ public static class RotasDosIndicadores
         }).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Alertas(string? estado, string? nivel, int? limite, string? cursor, HttpContext contexto, IRepositorioDeEstado repositorio)
+    private static async Task<IResult> Alertas(string? estado, string? nivel, string? contraparte, int? limite, string? cursor, HttpContext contexto, IRepositorioDeEstado repositorio)
     {
         var estadoLido = Enum.TryParse<EstadoDoAlerta>(estado, ignoreCase: true, out var e) && estado is "aberto" or "reconhecido" or "encerrado" ? e : (EstadoDoAlerta?)null;
         var nivelLido = Enum.TryParse<Nivel>(nivel, ignoreCase: true, out var n) && nivel is "informativo" or "amarelo" or "vermelho" ? n : (Nivel?)null;
@@ -144,7 +171,7 @@ public static class RotasDosIndicadores
         var tamanho = limite ?? RotasDaApi.LimitePadrao;
         return await Tentar(contexto, async () =>
         {
-            var alertas = await repositorio.Alertas(estadoLido, nivelLido, tamanho, deslocamento, contexto.RequestAborted).ConfigureAwait(false);
+            var alertas = await repositorio.Alertas(estadoLido, nivelLido, tamanho, deslocamento, contexto.RequestAborted, string.IsNullOrEmpty(contraparte) ? null : contraparte).ConfigureAwait(false);
             return Results.Json(new JsonObject
             {
                 ["itens"] = new JsonArray([.. alertas.Take(tamanho).Select(a => (JsonNode)FormatoDoAlerta.Json(a))]),

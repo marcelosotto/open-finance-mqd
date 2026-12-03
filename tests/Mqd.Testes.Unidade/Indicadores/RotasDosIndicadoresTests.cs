@@ -84,6 +84,16 @@ public sealed class RotasDosIndicadoresTests : IDisposable
         var beta = Assert.Single(instituicoes!["itens"]!.AsArray());
         Assert.Equal((EventosDeTeste.BancoBeta, 0.9), (beta!["contraparte"]!.GetValue<string>(), beta["ic"]!.GetValue<double>()));
 
+        Assert.Equal(0.95, instituicoes["limiares"]!["amarelo"]!.GetValue<double>());
+        Assert.Equal(30, instituicoes["limiares"]!["validadasMinimas"]!.GetValue<int>());
+
+        var (_, porFamilia, _) = await Pedir(HttpMethod.Get, $"/api/v1/indicadores/conformidade?role=SERVER&agrupar=family&de={Uri.EscapeDataString("2026-12-01T00:00:00Z")}&ate={Uri.EscapeDataString("2026-12-11T00:00:00Z")}");
+        Assert.Equal(["accounts", "credit-cards-accounts"], porFamilia!["itens"]!.AsArray().Select(i => i!["family"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        Assert.Equal((0.99, 0.95, 0.8), (porFamilia["limiares"]!["verde"]!.GetValue<double>(), porFamilia["limiares"]!["oficial"]!.GetValue<double>(), porFamilia["limiares"]!["coberturaMinima"]!.GetValue<double>()));
+        var (_, porEndpoint, _) = await Pedir(HttpMethod.Get, $"/api/v1/indicadores/conformidade?role=CLIENT&contraparte={EventosDeTeste.BancoBeta}&agrupar=endpoint");
+        var contas = Assert.Single(porEndpoint!["itens"]!.AsArray());
+        Assert.Equal(("/contas", EventosDeTeste.BancoBeta, 0.9), (contas!["endpoint"]!.GetValue<string>(), contas["contraparte"]!.GetValue<string>(), contas["ic"]!.GetValue<double>()));
+
         var (_, saude, _) = await Pedir(HttpMethod.Get, "/api/v1/indicadores/saude");
         Assert.Equal((3, false, true), (saude!["lagDoLog"]!.GetValue<int>(), saude["clienteOficial"]!["metricasDisponiveis"]!.GetValue<bool>(), saude["clienteOficial"]!["fcNaoInformado"]!.GetValue<bool>()));
         Assert.Equal(1.0, saude["cobertura"]!.GetValue<double>());
@@ -94,6 +104,7 @@ public sealed class RotasDosIndicadoresTests : IDisposable
     [InlineData("/api/v1/indicadores/previa-iqd?mes=2026-13")]
     [InlineData("/api/v1/indicadores/conformidade?role=X")]
     [InlineData("/api/v1/indicadores/conformidade?granularidade=semana")]
+    [InlineData("/api/v1/indicadores/conformidade?agrupar=campo")]
     [InlineData("/api/v1/indicadores/conformidade?de=2026-01-01T00:00:00Z&ate=2026-12-01T00:00:00Z")]
     [InlineData("/api/v1/instituicoes?role=SERVER&mes=2026-12")]
     [InlineData("/api/v1/alertas?estado=aberta")]
@@ -114,6 +125,9 @@ public sealed class RotasDosIndicadoresTests : IDisposable
         var (_, lista, _) = await Pedir(HttpMethod.Get, "/api/v1/alertas?estado=aberto&limite=1");
         Assert.Equal("al-2", lista!["itens"]![0]!["alertaId"]!.GetValue<string>());
         Assert.NotNull(lista["proximoCursor"]);
+        var (_, doBeta, _) = await Pedir(HttpMethod.Get, $"/api/v1/alertas?contraparte={EventosDeTeste.BancoBeta}");
+        Assert.Equal("al-2", Assert.Single(doBeta!["itens"]!.AsArray())!["alertaId"]!.GetValue<string>());
+        Assert.Equal(2, (await Pedir(HttpMethod.Get, "/api/v1/alertas?contraparte=")).Corpo!["itens"]!.AsArray().Count);
         var (_, amarelos, _) = await Pedir(HttpMethod.Get, "/api/v1/alertas?nivel=amarelo");
         var item = Assert.Single(amarelos!["itens"]!.AsArray());
         Assert.Equal(("/contas", "\"v1\"", "A2"), (item!["endpoint"]!.GetValue<string>(), item["versao"]!.GetValue<string>(), item["gatilho"]!.GetValue<string>()));

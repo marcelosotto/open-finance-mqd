@@ -24,7 +24,7 @@ public interface IRepositorioDeEstado
     Task<Alerta?> Alerta(string id, CancellationToken cancelamento);
 
     /// <summary>Os alertas do filtro, do mais recente ao mais antigo, com um a mais para saber se há próxima página.</summary>
-    Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento);
+    Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento, string? contraparte = null);
 
     /// <summary>
     /// Grava o alerta novo (versão 1) ou a versão seguinte à guardada. Falso em conflito: outra instância abriu a mesma
@@ -96,12 +96,12 @@ public sealed class RepositorioEmMemoria : IRepositorioDeEstado
         }
     }
 
-    public Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento)
+    public Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento, string? contraparte = null)
     {
         lock (_trava)
         {
             return Task.FromResult<IReadOnlyList<Alerta>>([.. _alertas.Values
-                .Where(a => (estado is null || a.Estado == estado) && (nivel is null || a.Nivel == nivel))
+                .Where(a => (estado is null || a.Estado == estado) && (nivel is null || a.Nivel == nivel) && (contraparte is null || a.Contraparte == contraparte))
                 .OrderByDescending(a => a.AtualizadoEm).ThenBy(a => a.Id, StringComparer.Ordinal)
                 .Skip(deslocamento).Take(limite + 1)]);
         }
@@ -221,9 +221,14 @@ public sealed class RepositorioNoMongo : IRepositorioDeEstado
         return documento is null ? null : Alerta(documento);
     }
 
-    public async Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento)
+    public async Task<IReadOnlyList<Alerta>> Alertas(EstadoDoAlerta? estado, Nivel? nivel, int limite, int deslocamento, CancellationToken cancelamento, string? contraparte = null)
     {
         var filtro = Builders<BsonDocument>.Filter.Empty;
+        if (contraparte is not null)
+        {
+            filtro &= Builders<BsonDocument>.Filter.Eq("contraparte", contraparte);
+        }
+
         if (estado is { } e)
         {
             filtro &= Builders<BsonDocument>.Filter.Eq("estado", TextosDoEstado.De(e));

@@ -53,9 +53,10 @@ internal sealed class ResultadosEmMemoria(GravadorEmMemoria gravador) : ILeitura
                 ["esperado"] = LinhasEmMemoria.Texto(l, "esperado"),
             })]);
 
-    public Task<IReadOnlyList<JsonObject>> Erros(string? role, string? contraparte, string? endpoint, int limite, int deslocamento, CancellationToken cancelamento) =>
+    public Task<IReadOnlyList<JsonObject>> Erros(FiltroDosErros filtro, int limite, int deslocamento, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<JsonObject>>([.. Erros()
-            .Where(l => (role is null || LinhasEmMemoria.Texto(l, "role") == role) && (contraparte is null || LinhasEmMemoria.Texto(l, "contraparte") == contraparte) && (endpoint is null || LinhasEmMemoria.Texto(l, "endpoint") == endpoint))
+            .Where(l => (filtro.Role is null || LinhasEmMemoria.Texto(l, "role") == filtro.Role) && (filtro.Contraparte is null || LinhasEmMemoria.Texto(l, "contraparte") == filtro.Contraparte) && (filtro.Endpoint is null || LinhasEmMemoria.Texto(l, "endpoint") == filtro.Endpoint))
+            .Where(l => (filtro.De is null || LinhasEmMemoria.Instante(l, "timestamp") >= filtro.De) && (filtro.Ate is null || LinhasEmMemoria.Instante(l, "timestamp") < filtro.Ate))
             .GroupBy(l => string.Join('|', ChaveDoErro.Select(c => LinhasEmMemoria.Texto(l, c))))
             .Select(g =>
             {
@@ -73,7 +74,7 @@ internal sealed class ResultadosEmMemoria(GravadorEmMemoria gravador) : ILeitura
                 linha["respostas"] = (long)ordem.Count;
                 return linha;
             })
-            .OrderByDescending(l => l["ultima"]!.GetValue<long>()).Skip(deslocamento).Take(limite + 1)]);
+            .OrderByDescending(l => filtro.PorImpacto ? l["respostas"]!.GetValue<long>() : 0).ThenByDescending(l => l["ultima"]!.GetValue<long>()).Skip(deslocamento).Take(limite + 1)]);
 
     public Task<IReadOnlyList<JsonObject>> Consultar(CriterioDaConsulta criterio, CancellationToken cancelamento) =>
         Task.FromResult<IReadOnlyList<JsonObject>>([.. Validacoes()

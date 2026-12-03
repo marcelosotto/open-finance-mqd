@@ -174,15 +174,16 @@ public static class RotasDaApi
         });
     }
 
-    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, int? limite, string? cursor, HttpContext contexto, ILeituraDeResultados leitura, Estado.IRepositorioDeEstado repositorio, TimeProvider tempo)
+    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, DateTimeOffset? de, DateTimeOffset? ate, string? ordem, int? limite, string? cursor, HttpContext contexto, ILeituraDeResultados leitura, Estado.IRepositorioDeEstado repositorio, TimeProvider tempo)
     {
-        if (role is not (null or "CLIENT" or "SERVER") || estado is not (null or "novo" or "ativo" or "resolvido" or "reaberto") || limite is < 1 or > LimiteMaximo || DeslocamentoDo(cursor) is not { } deslocamento)
+        if (role is not (null or "CLIENT" or "SERVER") || estado is not (null or "novo" or "ativo" or "resolvido" or "reaberto") || ordem is not (null or "recentes" or "impacto")
+            || (de is { } inicio && ate is { } fim && fim <= inicio) || limite is < 1 or > LimiteMaximo || DeslocamentoDo(cursor) is not { } deslocamento)
         {
             return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido");
         }
 
         var tamanho = limite ?? LimitePadrao;
-        var linhas = await Ler(contexto, () => leitura.Erros(role, contraparte, endpoint, tamanho, deslocamento, contexto.RequestAborted)).ConfigureAwait(false);
+        var linhas = await Ler(contexto, () => leitura.Erros(new FiltroDosErros(role, contraparte, endpoint, de, ate, ordem == "impacto"), tamanho, deslocamento, contexto.RequestAborted)).ConfigureAwait(false);
         if (linhas is null)
         {
             return Indisponivel(contexto);
