@@ -8,6 +8,7 @@ using Mqd.Regua.Geracao;
 using Mqd.Servico.Api;
 using Mqd.Servico.Armazenamento;
 using Mqd.Servico.Avaliacao;
+using Mqd.Servico.Configuracao;
 using Mqd.Servico.Estado;
 using Mqd.Servico.Indicadores;
 using Mqd.Servico.Ingestao;
@@ -39,23 +40,20 @@ public static class Composicao
         {
             servicos.AddHttpClient<ClienteClickHouse>(c => c.Timeout = TimeSpan.FromSeconds(30));
             servicos.TryAddSingleton<IGravadorDeLinhas>(sp => sp.GetRequiredService<ClienteClickHouse>());
+            AdicionarConfiguracao(servicos, opcoes);
         }
 
         if (opcoes.Tem("worker"))
         {
-            var regua = FormatoDaRegua.Embutida();
             servicos.AddSingleton(sp => new AplicacaoDasMigracoes(sp.GetRequiredService<ClienteClickHouse>(), opcoes, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AplicacaoDasMigracoes>>()));
             servicos.AddHostedService(sp => sp.GetRequiredService<AplicacaoDasMigracoes>());
-            servicos.AddSingleton(sp => new ValidadorDeResposta(
-                regua,
-                new ConfiguracaoDaValidacao(opcoes.LimiteDoCorpoEmBytes, ConfiguracaoDaAmostragem.Padrao, ConfiguracaoDaMascara.Padrao),
-                sp.GetRequiredService<TimeProvider>()));
-            servicos.AddSingleton(sp => new ProcessadorDeLote(regua, regua.CommitDasSpecs, sp.GetRequiredService<ValidadorDeResposta>(), opcoes, sp.GetRequiredService<TimeProvider>()));
             servicos.AddSingleton<ILeituraDaPrimeiraPagina, LeituraDaPrimeiraPagina>();
-            servicos.AddSingleton(sp => new ProcessadorDePaginacoes(regua, sp.GetRequiredService<ILeituraDaPrimeiraPagina>(), sp.GetRequiredService<TimeProvider>()));
+            servicos.AddSingleton<ValidacaoVigente>();
             AdicionarEstado(servicos, opcoes);
             servicos.AddSingleton<MetricasDoWorker>();
-            servicos.AddSingleton<GravacaoDoLote>();
+            servicos.AddSingleton(sp => new GravacaoDoLote(
+                opcoes, sp.GetRequiredService<ValidacaoVigente>(), sp.GetRequiredService<IDeduplicacao>(), sp.GetRequiredService<ICotaPorHora>(),
+                sp.GetRequiredService<IGravadorDeLinhas>(), sp.GetRequiredService<MetricasDoWorker>()));
             servicos.AddHostedService<WorkerDeValidacao>();
         }
 
@@ -66,7 +64,9 @@ public static class Composicao
 
         if (opcoes.Tem("api"))
         {
-            servicos.AddSingleton<LeituraDeResultados>();
+            servicos.TryAddSingleton<ILeituraDeResultados, LeituraDeResultados>();
+            servicos.TryAddSingleton<ILeituraDaInvestigacao, LeituraDaInvestigacao>();
+            servicos.TryAddSingleton<ILeituraDoLog, LeituraDoLogNoKafka>();
         }
 
         if (opcoes.Tem("avaliador"))
@@ -77,6 +77,24 @@ public static class Composicao
         }
 
         return opcoes;
+    }
+
+    /// <summary>A configuração editável e a régua ativa no MongoDB (sem conexão, em memória), relidas no intervalo (RN80).</summary>
+    private static void AdicionarConfiguracao(IServiceCollection servicos, OpcoesDoMqd opcoes)
+    {
+        servicos.TryAddSingleton(_ => new CatalogoDeReguas(opcoes));
+        if (opcoes.Mongo.Conexao.Length == 0)
+        {
+            servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoEmMemoria>();
+        }
+        else
+        {
+            servicos.TryAddSingleton<MongoDB.Driver.IMongoClient>(_ => new MongoDB.Driver.MongoClient(opcoes.Mongo.Conexao));
+            servicos.TryAddSingleton<IRepositorioDeConfiguracao, ConfiguracaoNoMongo>();
+        }
+
+        servicos.TryAddSingleton<ConfiguracaoVigente>();
+        servicos.AddHostedService<ReleituraDaConfiguracao>();
     }
 
     /// <summary>As leituras dos indicadores, o cliente oficial, o lag do log e o estado no MongoDB (sem conexão, em memória).</summary>

@@ -24,7 +24,7 @@ public static class RotasDaApi
     public static void Mapear(IEndpointRouteBuilder rotas, Func<CancellationToken, Task<bool>> logPronto)
     {
         rotas.MapGet("/saude/vivo", () => Results.Ok(new { estado = "vivo" }));
-        rotas.MapGet("/saude/pronto", async (HttpContext contexto, LeituraDeResultados leitura) =>
+        rotas.MapGet("/saude/pronto", async (HttpContext contexto, ILeituraDeResultados leitura) =>
         {
             var clickHouse = await leitura.Disponivel(contexto.RequestAborted).ConfigureAwait(false);
             var kafka = await logPronto(contexto.RequestAborted).ConfigureAwait(false);
@@ -44,11 +44,13 @@ public static class RotasDaApi
         api.MapPost("/validacoes/consultas", ConsultarValidacoes);
         api.MapGet("/erros", ListarErros);
         RotasDosIndicadores.Mapear(api);
+        RotasDaInvestigacao.Mapear(api);
+        RotasDaConfiguracao.Mapear(api);
         api.Map("/{**resto}", (HttpContext contexto) =>
             Problemas.Criar(contexto, StatusCodes.Status501NotImplemented, "nao-implementado", "Ainda não implementado", "Esta rota entra numa spec seguinte (docs/07-gerenciamento/sequencia-de-specs.md)."));
     }
 
-    private static async Task<IResult> ObterValidacao(string fapiInteractionId, string? role, HttpContext contexto, LeituraDeResultados leitura)
+    private static async Task<IResult> ObterValidacao(string fapiInteractionId, string? role, HttpContext contexto, ILeituraDeResultados leitura, Configuracao.ConfiguracaoVigente vigente, TimeProvider tempo)
     {
         if (role is not (null or "CLIENT" or "SERVER"))
         {
@@ -81,7 +83,11 @@ public static class RotasDaApi
             ["schemaHash"] = linha["schema_hash"]!.GetValue<string>(),
             ["versaoSpec"] = linha["versao_spec"]!.GetValue<string>(),
         };
-        detalhe["corpoDisponivelAte"] = null;
+        // O corpo sai da amostra ou do log até o fim da maior retenção; depois, a resposta inválida avisa (RN44, UC08).
+        var disponivelAte = RotasDaInvestigacao.CorpoDisponivelAte(DateTimeOffset.FromUnixTimeMilliseconds(ClienteClickHouse.Inteiro(linha["ts"])), vigente.Atual.Retencao);
+        var expirado = tempo.GetUtcNow() >= disponivelAte;
+        detalhe["corpoDisponivelAte"] = expirado ? null : Avaliacao.FormatoDoAlerta.Instante(disponivelAte);
+        detalhe["avisos"] = expirado && linha["resultado"]!.GetValue<string>() == "invalid" ? new JsonArray(RotasDaInvestigacao.AvisoDeAmostraExpirada) : new JsonArray();
         detalhe["erros"] = new JsonArray(erros.Select(e => (JsonNode)new JsonObject
         {
             ["origemRegra"] = e["origem_regra"]!.GetValue<string>(),
@@ -96,7 +102,7 @@ public static class RotasDaApi
         return Results.Json(detalhe);
     }
 
-    private static async Task<IResult> ConsultarValidacoes(HttpContext contexto, LeituraDeResultados leitura, OpcoesDoMqd opcoes)
+    private static async Task<IResult> ConsultarValidacoes(HttpContext contexto, ILeituraDeResultados leitura, OpcoesDoMqd opcoes)
     {
         JsonObject? corpo;
         try
@@ -138,7 +144,7 @@ public static class RotasDaApi
         });
     }
 
-    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, int? limite, string? cursor, HttpContext contexto, LeituraDeResultados leitura, Estado.IRepositorioDeEstado repositorio, TimeProvider tempo)
+    private static async Task<IResult> ListarErros(string? role, string? contraparte, string? endpoint, string? estado, int? limite, string? cursor, HttpContext contexto, ILeituraDeResultados leitura, Estado.IRepositorioDeEstado repositorio, TimeProvider tempo)
     {
         if (role is not (null or "CLIENT" or "SERVER") || estado is not (null or "novo" or "ativo" or "resolvido" or "reaberto") || limite is < 1 or > LimiteMaximo || DeslocamentoDo(cursor) is not { } deslocamento)
         {

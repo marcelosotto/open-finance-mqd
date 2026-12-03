@@ -331,6 +331,30 @@ paths:
               schema: { $ref: '#/components/schemas/ErroDeQualidade' }
         '404': { $ref: '#/components/responses/Problema' }
 
+  /api/v1/evidencias:
+    get:
+      tags: [Erros e alertas]
+      operationId: exportarEvidencia
+      summary: Evidência da família no período, como anexo (UC13, RN74)
+      description: |
+        A série diária do IC no recorte da prévia (RN15), os erros do papel SERVER da família com ocorrência no período,
+        a primeira evidência, a data da correção e os tickets ligados (vazios até o retorno oficial, com aviso). Só sai o
+        valor já mascarado na gravação (RN42). Janela de até 92 dias.
+      parameters:
+        - { name: family, in: query, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/De'
+        - $ref: '#/components/parameters/Ate'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+      responses:
+        '200':
+          description: Evidência, com `Content-Disposition: attachment`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evidencia' }
+        '400': { $ref: '#/components/responses/Problema' }
+
   /api/v1/alertas:
     get:
       tags: [Erros e alertas]
@@ -699,7 +723,11 @@ components:
                 commitSpecs: { type: string }
                 schemaHash: { type: string }
                 versaoSpec: { type: string }
-            corpoDisponivelAte: { type: [string, 'null'], format: date-time, description: Fim da retenção do log (RN44) }
+            corpoDisponivelAte: { type: [string, 'null'], format: date-time, description: Fim da maior retenção entre a amostra e o log (RN44); nulo depois }
+            avisos:
+              type: array
+              description: '"amostra expirada" numa resposta inválida sem corpo disponível (UC08)'
+              items: { type: string }
             erros:
               type: array
               items:
@@ -721,6 +749,11 @@ components:
         origem: { type: string, enum: [amostra, log], description: De onde o corpo veio }
         mascarado: { type: boolean }
         disponivelAte: { type: string, format: date-time }
+        role: { $ref: '#/components/schemas/Role' }
+        destaques:
+          type: array
+          description: Os caminhos de exemplo (JSON Pointer) dos erros da resposta, para realçar (RN25)
+          items: { type: string }
         corpo: { description: O JSON da resposta }
 
     PreviaIqd:
@@ -790,6 +823,17 @@ components:
         primeiraVez: { type: string, format: date-time }
         ultimaVez: { type: string, format: date-time }
         primeiraEvidencia: { type: string, format: uuid, description: fapiInteractionId da primeira ocorrência }
+        family: { type: string, description: Só no detalhe }
+        esperado: { type: string, description: Só no detalhe }
+        valorMascarado: { type: string, description: Só no detalhe }
+        caminhoExemplo: { type: string, description: Só no detalhe }
+        corrigidoEm: { type: [string, 'null'], format: date-time, description: Quando o avaliador deu o erro por resolvido }
+        respostas: { type: integer }
+        ocorrencias: { type: integer }
+        instituicoesAfetadas:
+          type: array
+          description: Só no detalhe; as contrapartes com o mesmo papel, endpoint, origem, campo e tipo
+          items: { type: string, format: uuid }
         interacoesPorHora:
           type: array
           description: Só no detalhe; até 50 por hora (RN29)
@@ -798,6 +842,26 @@ components:
             properties:
               hora: { type: string, format: date-time }
               fapiInteractionIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+
+    Evidencia:
+      type: object
+      properties:
+        family: { type: string }
+        de: { type: string, format: date-time }
+        ate: { type: string, format: date-time }
+        geradoEm: { type: string, format: date-time }
+        serieDoIc:
+          type: array
+          items:
+            type: object
+            properties:
+              dia: { type: string, format: date-time }
+              validadas: { type: integer }
+              invalidasSchema: { type: integer }
+              ic: { type: [number, 'null'] }
+        erros: { type: array, items: { $ref: '#/components/schemas/ErroDeQualidade' } }
+        tickets: { type: array, items: { type: object, additionalProperties: true }, description: Os tickets do retorno oficial ligados aos erros (RN71) }
+        avisos: { type: array, items: { type: string } }
 
     Alerta:
       type: object

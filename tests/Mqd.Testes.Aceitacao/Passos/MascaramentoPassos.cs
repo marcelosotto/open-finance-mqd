@@ -23,7 +23,6 @@ public sealed class MascaramentoPassos
     private string _documento = "";
     private JsonNode? _corpo;
     private string _saidas = "";
-    private Exception? _recusa;
 
     [When(@"^o atributo ""(.*)"" com valor (.*) é mascarado$")]
     public void QuandoOAtributoEMascarado(string atributo, string valor)
@@ -80,13 +79,6 @@ public sealed class MascaramentoPassos
         Assert.Equal(_documento, documento);
         Assert.DoesNotContain(documento, _saidas, StringComparison.Ordinal);
     }
-
-    [When("Tiago tenta tirar {string} da lista de máscara")]
-    public void QuandoTiraDaMascara(string atributo) =>
-        _recusa = Record.Exception(() => new ConfiguracaoDaMascara(ConfiguracaoDaMascara.Padrao.Atributos.Where(a => a != atributo)));
-
-    [Then("a mudança deve ser recusada")]
-    public void EntaoAMudancaERecusada() => Assert.IsType<ArgumentException>(_recusa);
 
     private int _limite;
     private int _instancias = 1;

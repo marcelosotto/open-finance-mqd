@@ -10,7 +10,7 @@ namespace Mqd.Servico.Estado;
 /// <summary>Uma mudança no histórico (RN67, RN82): quem, quando, o quê, antes e depois.</summary>
 public sealed record EntradaDoHistorico(
     DateTimeOffset Quando, string Entidade, string EntidadeId, string Acao, string? Antes, string? Depois,
-    string Usuario, string Perfil, string Motivo, string CorrelationId);
+    string Usuario, string Perfil, string Motivo, string CorrelationId, string? Secao = null, string? Aprovador = null, string? PropostaId = null);
 
 /// <summary>O estado dos erros de qualidade e dos alertas (ADR-004).</summary>
 public interface IRepositorioDeEstado
@@ -35,6 +35,9 @@ public interface IRepositorioDeEstado
     Task Registrar(EntradaDoHistorico entrada, CancellationToken cancelamento);
 
     Task<IReadOnlyList<EntradaDoHistorico>> Historico(string entidadeId, CancellationToken cancelamento);
+
+    /// <summary>As entradas das entidades, da mais recente à mais antiga, com uma a mais para saber se há próxima página.</summary>
+    Task<IReadOnlyList<EntradaDoHistorico>> Historico(IReadOnlyCollection<string> entidades, string? secao, int limite, int deslocamento, CancellationToken cancelamento);
 }
 
 /// <summary>Os textos do contrato para os enums dos alertas e erros.</summary>
@@ -137,6 +140,17 @@ public sealed class RepositorioEmMemoria : IRepositorioDeEstado
         lock (_trava)
         {
             return Task.FromResult<IReadOnlyList<EntradaDoHistorico>>([.. _historico.Where(h => h.EntidadeId == entidadeId)]);
+        }
+    }
+
+    public Task<IReadOnlyList<EntradaDoHistorico>> Historico(IReadOnlyCollection<string> entidades, string? secao, int limite, int deslocamento, CancellationToken cancelamento)
+    {
+        ArgumentNullException.ThrowIfNull(entidades);
+        lock (_trava)
+        {
+            return Task.FromResult<IReadOnlyList<EntradaDoHistorico>>([.. _historico
+                .Where(h => entidades.Contains(h.Entidade) && (secao is null || h.Secao == secao))
+                .Reverse().Skip(deslocamento).Take(limite + 1)]);
         }
     }
 }
@@ -264,6 +278,9 @@ public sealed class RepositorioNoMongo : IRepositorioDeEstado
                 ["perfil"] = entrada.Perfil,
                 ["motivo"] = entrada.Motivo,
                 ["correlationId"] = entrada.CorrelationId,
+                ["secao"] = (BsonValue?)entrada.Secao ?? BsonNull.Value,
+                ["aprovador"] = (BsonValue?)entrada.Aprovador ?? BsonNull.Value,
+                ["propostaId"] = (BsonValue?)entrada.PropostaId ?? BsonNull.Value,
             },
             cancellationToken: cancelamento).ConfigureAwait(false);
     }
@@ -272,11 +289,28 @@ public sealed class RepositorioNoMongo : IRepositorioDeEstado
     {
         var documentos = await _historico.Find(Builders<BsonDocument>.Filter.Eq("entidadeId", entidadeId)).Sort(Builders<BsonDocument>.Sort.Ascending("quando"))
             .ToListAsync(cancelamento).ConfigureAwait(false);
-        return [.. documentos.Select(d => new EntradaDoHistorico(
-            Instante(d["quando"]), d["entidade"].AsString, d["entidadeId"].AsString, d["acao"].AsString,
-            d["antes"].IsBsonNull ? null : d["antes"].AsString, d["depois"].IsBsonNull ? null : d["depois"].AsString,
-            d["usuario"].AsString, d["perfil"].AsString, d["motivo"].AsString, d["correlationId"].AsString))];
+        return [.. documentos.Select(Entrada)];
     }
+
+    public async Task<IReadOnlyList<EntradaDoHistorico>> Historico(IReadOnlyCollection<string> entidades, string? secao, int limite, int deslocamento, CancellationToken cancelamento)
+    {
+        var filtro = Builders<BsonDocument>.Filter.In("entidade", entidades);
+        if (secao is not null)
+        {
+            filtro &= Builders<BsonDocument>.Filter.Eq("secao", secao);
+        }
+
+        var documentos = await _historico.Find(filtro).Sort(Builders<BsonDocument>.Sort.Descending("quando").Descending("_id"))
+            .Skip(deslocamento).Limit(limite + 1).ToListAsync(cancelamento).ConfigureAwait(false);
+        return [.. documentos.Select(Entrada)];
+    }
+
+    private static EntradaDoHistorico Entrada(BsonDocument d) => new(
+        Instante(d["quando"]), d["entidade"].AsString, d["entidadeId"].AsString, d["acao"].AsString,
+        Texto(d, "antes"), Texto(d, "depois"), d["usuario"].AsString, d["perfil"].AsString, d["motivo"].AsString, d["correlationId"].AsString,
+        Texto(d, "secao"), Texto(d, "aprovador"), Texto(d, "propostaId"));
+
+    private static string? Texto(BsonDocument d, string campo) => d.TryGetValue(campo, out var valor) && !valor.IsBsonNull ? valor.AsString : null;
 
     private async Task CriarIndices()
     {
@@ -288,6 +322,7 @@ public sealed class RepositorioNoMongo : IRepositorioDeEstado
             new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("estado").Descending("atualizadoEm")),
         ]).ConfigureAwait(false);
         await _historico.Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("entidadeId").Ascending("quando"))).ConfigureAwait(false);
+        await _historico.Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("entidade").Descending("quando"))).ConfigureAwait(false);
     }
 
     private static BsonDocument Documento(Alerta alerta)

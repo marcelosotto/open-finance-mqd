@@ -65,7 +65,7 @@ public static class RotasDosIndicadores
         }).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Conformidade(string? role, string? contraparte, string? family, string? endpoint, DateTimeOffset? de, DateTimeOffset? ate, string? granularidade, HttpContext contexto, ILeituraDeIndicadores leitura, OpcoesDoMqd opcoes, TimeProvider tempo)
+    private static async Task<IResult> Conformidade(string? role, string? contraparte, string? family, string? endpoint, DateTimeOffset? de, DateTimeOffset? ate, string? granularidade, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente, TimeProvider tempo)
     {
         var fim = ate ?? tempo.GetUtcNow();
         var inicio = de ?? fim.AddHours(-24);
@@ -74,7 +74,7 @@ public static class RotasDosIndicadores
             return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "role CLIENT ou SERVER, granularidade hora ou dia e janela de até 90 dias.");
         }
 
-        var limiares = opcoes.Indicadores.Limiares();
+        var limiares = vigente.Atual.Limiares();
         return await Tentar(contexto, async () =>
         {
             var serie = await leitura.Serie(new CorteDosIndicadores(role, contraparte, family, endpoint), inicio, fim, granularidade == "dia", contexto.RequestAborted).ConfigureAwait(false);
@@ -85,14 +85,14 @@ public static class RotasDosIndicadores
         }).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Instituicoes(string? role, string? mes, HttpContext contexto, ILeituraDeIndicadores leitura, OpcoesDoMqd opcoes)
+    private static async Task<IResult> Instituicoes(string? role, string? mes, HttpContext contexto, ILeituraDeIndicadores leitura, Configuracao.ConfiguracaoVigente vigente)
     {
         if (role != "CLIENT" || Mes(mes) is not var (ano, numero))
         {
             return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "role=CLIENT e mes no formato AAAA-MM");
         }
 
-        var limiares = opcoes.Indicadores.Limiares();
+        var limiares = vigente.Atual.Limiares();
         var inicio = new DateTimeOffset(ano, numero, 1, 0, 0, 0, TimeSpan.Zero);
         return await Tentar(contexto, async () =>
         {

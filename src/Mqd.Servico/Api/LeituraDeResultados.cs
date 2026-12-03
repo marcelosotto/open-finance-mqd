@@ -7,8 +7,22 @@ namespace Mqd.Servico.Api;
 /// <summary>O critério de <c>POST /api/v1/validacoes/consultas</c>, já conferido.</summary>
 public sealed record CriterioDaConsulta(string Tipo, IReadOnlyList<string> Valores, DateTimeOffset De, DateTimeOffset Ate, string? Role, int Limite, int Deslocamento);
 
+/// <summary>As leituras das validações e dos erros pela API, nas colunas de <c>validacoes</c> e <c>erros_validacao</c>.</summary>
+public interface ILeituraDeResultados
+{
+    Task<IReadOnlyList<JsonObject>> Validacoes(string fapiInteractionId, string? role, CancellationToken cancelamento);
+
+    Task<IReadOnlyList<JsonObject>> ErrosDaValidacao(string fapiInteractionId, string role, CancellationToken cancelamento);
+
+    Task<IReadOnlyList<JsonObject>> Erros(string? role, string? contraparte, string? endpoint, int limite, int deslocamento, CancellationToken cancelamento);
+
+    Task<IReadOnlyList<JsonObject>> Consultar(CriterioDaConsulta criterio, CancellationToken cancelamento);
+
+    Task<bool> Disponivel(CancellationToken cancelamento);
+}
+
 /// <summary>As leituras da API no ClickHouse, sempre com <c>FINAL</c> para a deduplicação por <c>trace_id</c>.</summary>
-public sealed class LeituraDeResultados(ClienteClickHouse clickHouse)
+public sealed class LeituraDeResultados(ClienteClickHouse clickHouse) : ILeituraDeResultados
 {
     private static readonly string[] ColunasDaChave = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
 

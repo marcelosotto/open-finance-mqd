@@ -17,6 +17,12 @@ public sealed class OpcoesDoMqd
     /// </summary>
     public bool GravarPseudonimos { get; set; }
 
+    /// <summary>
+    /// Chave de implantação do acesso ao corpo sem máscara (RN46): desligada até o jurídico aprovar; desligada, 403.
+    /// Não é mudada pela configuração do back-office.
+    /// </summary>
+    public bool AcessoAoCorpoBruto { get; set; }
+
     public long LimiteDoCorpoEmBytes { get; set; } = Validacao.ConfiguracaoDaValidacao.DoisMegabytes;
 
     public OpcoesDoKafka Kafka { get; set; } = new();
@@ -36,6 +42,10 @@ public sealed class OpcoesDoMqd
     public OpcoesDoClienteOficial ClienteOficial { get; set; } = new();
 
     public OpcoesDoIngestor Ingestor { get; set; } = new();
+
+    public OpcoesDaConfiguracao Configuracao { get; set; } = new();
+
+    public OpcoesDasReguas Reguas { get; set; } = new();
 
     /// <summary>Amostras por erro e hora (RN43: de 1 a 10, padrão 5) e interações por erro e hora (RN29: 50).</summary>
     public int AmostrasPorErro { get; set; } = Dominio.Amostras.ConfiguracaoDasAmostras.PadraoPorErro;
@@ -198,4 +208,17 @@ public sealed class OpcoesDoClienteOficial
 
     /// <summary>A disponibilidade do cliente no mês, de 0 a 1.</summary>
     public string ConsultaDeDisponibilidade { get; set; } = "avg_over_time(up{job=\"mqd-client\"}[30d])";
+}
+
+/// <summary>A releitura da configuração editável e da régua ativa (RN80: até 1 minuto).</summary>
+public sealed class OpcoesDaConfiguracao
+{
+    public TimeSpan Intervalo { get; set; } = TimeSpan.FromSeconds(30);
+}
+
+/// <summary>O catálogo de réguas além da embutida (research R4 da spec 007).</summary>
+public sealed class OpcoesDasReguas
+{
+    /// <summary>Pasta com as réguas geradas por <c>mqd regua gerar</c>; vazia, só a embutida.</summary>
+    public string Pasta { get; set; } = "";
 }

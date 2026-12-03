@@ -1,0 +1,245 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using MongoDB.Driver;
+using Mqd.Dominio.Validacao;
+using Mqd.Servico.Armazenamento;
+using Mqd.Servico.Avaliacao;
+using Mqd.Servico.Configuracao;
+using Mqd.Servico.Estado;
+using Mqd.Servico.Indicadores;
+
+namespace Mqd.Servico.Api;
+
+/// <summary>
+/// As rotas da investigação e da exportação da spec 007 (contrato openapi/validador-mqd.yaml): o erro com a evidência
+/// (M-10), o corpo mascarado (M-05), o corpo bruto desligado (M-06) e a evidência da família (UC13).
+/// </summary>
+public static class RotasDaInvestigacao
+{
+    public const string AvisoDeAmostraExpirada = "amostra expirada";
+    public const string AvisoDosTickets = "tickets entram com o retorno oficial";
+    public static readonly TimeSpan JanelaDasInteracoes = TimeSpan.FromHours(24);
+    public static readonly TimeSpan JanelaMaximaDaEvidencia = TimeSpan.FromDays(92);
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        api.MapGet("/erros/{chave}", Erro);
+        api.MapGet("/respostas/{fapiInteractionId}/corpo", Corpo);
+        api.MapPost("/respostas/{fapiInteractionId}/corpo-bruto", CorpoBruto);
+        api.MapGet("/evidencias", Evidencia);
+    }
+
+    /// <summary>O fim do corpo disponível: o maior entre a amostra e o log (research R6 da spec 007).</summary>
+    public static DateTimeOffset CorpoDisponivelAte(DateTimeOffset timestamp, Dominio.Configuracao.ConfiguracaoDaRetencao retencao)
+    {
+        ArgumentNullException.ThrowIfNull(retencao);
+        return timestamp.AddDays(Math.Max(retencao.AmostrasDias, retencao.CorpoNoLogDias));
+    }
+
+    private static async Task<IResult> Erro(string chave, HttpContext contexto, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, ConfiguracaoVigente vigente, TimeProvider tempo)
+    {
+        if (PartesDaChave.Ler(chave) is not { } partes)
+        {
+            return NaoEncontrado(contexto, "Erro não encontrado");
+        }
+
+        return await Tentar(contexto, async () =>
+        {
+            if (await leitura.Erro(partes, contexto.RequestAborted).ConfigureAwait(false) is not { } detalhado)
+            {
+                return NaoEncontrado(contexto, "Erro não encontrado");
+            }
+
+            var erro = detalhado.Erro;
+            var situacoes = await estado.Erros(contexto.RequestAborted).ConfigureAwait(false);
+            var situacao = situacoes.GetValueOrDefault(erro.Chave);
+            var afetadas = await leitura.Contrapartes(partes, contexto.RequestAborted).ConfigureAwait(false);
+            var interacoes = await leitura.InteracoesPorHora(
+                partes, erro.UltimaVez - JanelaDasInteracoes, erro.UltimaVez.AddMilliseconds(1), vigente.Atual.Limites.InteracoesPorErro, contexto.RequestAborted).ConfigureAwait(false);
+            var item = Item(detalhado, situacao, tempo.GetUtcNow());
+            item["instituicoesAfetadas"] = new JsonArray([.. afetadas.Select(a => (JsonNode)a)]);
+            item["interacoesPorHora"] = new JsonArray([.. interacoes.Select(h => (JsonNode)new JsonObject
+            {
+                ["hora"] = FormatoDoAlerta.Instante(h.Hora),
+                ["fapiInteractionIds"] = new JsonArray([.. h.Ids.Select(i => (JsonNode)i)]),
+            })]);
+            return Results.Json(item);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>A amostra mascarada; sem ela, o corpo do log mascarado em memória, sem gravar; 410 depois da retenção (RN45).</summary>
+    private static async Task<IResult> Corpo(string fapiInteractionId, string? role, HttpContext contexto, ILeituraDaInvestigacao leitura, ILeituraDoLog log, ConfiguracaoVigente vigente, TimeProvider tempo)
+    {
+        if (role is not (null or "CLIENT" or "SERVER"))
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "role inválido");
+        }
+
+        contexto.Response.Headers.CacheControl = "no-store";
+        return await Tentar(contexto, async () =>
+        {
+            var posicoes = await leitura.Posicoes(fapiInteractionId, role, contexto.RequestAborted).ConfigureAwait(false);
+            if (posicoes.Count == 0)
+            {
+                return NaoEncontrado(contexto, "Resposta não encontrada");
+            }
+
+            if (posicoes.Count > 1)
+            {
+                return Problemas.Criar(contexto, StatusCodes.Status409Conflict, "role-ambiguo", "O fapiInteractionId existe nos dois papéis; informe role");
+            }
+
+            var posicao = posicoes[0];
+            var retencao = vigente.Atual.Retencao;
+            var destaques = await leitura.Caminhos(posicao.TraceId, posicao.Role, contexto.RequestAborted).ConfigureAwait(false);
+            if (await leitura.Amostra(posicao.TraceId, posicao.Role, contexto.RequestAborted).ConfigureAwait(false) is { } amostra)
+            {
+                return Results.Json(CorpoDaResposta(posicao, "amostra", posicao.Timestamp.AddDays(retencao.AmostrasDias), JsonNode.Parse(amostra), destaques));
+            }
+
+            var fimDoLog = posicao.Timestamp.AddDays(retencao.CorpoNoLogDias);
+            var evento = tempo.GetUtcNow() < fimDoLog && posicao.Topico.Length > 0
+                ? await log.Ler(posicao.Topico, posicao.Particao, posicao.Offset, contexto.RequestAborted).ConfigureAwait(false)
+                : null;
+            if (evento is null)
+            {
+                return Problemas.Criar(contexto, StatusCodes.Status410Gone, "corpo-expirado", "O corpo saiu da retenção do log (RN44)");
+            }
+
+            return Results.Json(CorpoDaResposta(posicao, "log", fimDoLog, Mascarado(evento, vigente.Atual.Mascaras()), destaques));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Desligado por chave de implantação até o jurídico aprovar (RN46); a leitura ligada é da spec 010.</summary>
+    private static IResult CorpoBruto(string fapiInteractionId, HttpContext contexto, OpcoesDoMqd opcoes)
+    {
+        _ = fapiInteractionId;
+        return opcoes.AcessoAoCorpoBruto
+            ? Problemas.Criar(contexto, StatusCodes.Status501NotImplemented, "nao-implementado", "Ainda não implementado", "O corpo bruto ligado entra na spec 010.")
+            : Problemas.Criar(contexto, StatusCodes.Status403Forbidden, "corpo-bruto-desligado", "Acesso ao corpo bruto desligado nesta implantação (RN46)");
+    }
+
+    /// <summary>A evidência da família no período (RN74): série do IC, erros, primeira evidência, correção e tickets.</summary>
+    private static async Task<IResult> Evidencia(string? family, DateTimeOffset? de, DateTimeOffset? ate, HttpContext contexto, ILeituraDeIndicadores indicadores, ILeituraDaInvestigacao leitura, IRepositorioDeEstado estado, TimeProvider tempo)
+    {
+        if (string.IsNullOrEmpty(family) || de is not { } inicio || ate is not { } fim || fim <= inicio || fim - inicio > JanelaMaximaDaEvidencia)
+        {
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "parametro-invalido", "Parâmetro inválido", "family, de e ate, com até 92 dias.");
+        }
+
+        return await Tentar(contexto, async () =>
+        {
+            var serie = await indicadores.Serie(new CorteDosIndicadores(Familia: family, SoPrevia: true), inicio, fim, porDia: true, contexto.RequestAborted).ConfigureAwait(false);
+            var erros = await leitura.ErrosDaFamilia(Codigos.De(Role.Server), family, inicio, fim, contexto.RequestAborted).ConfigureAwait(false);
+            var situacoes = await estado.Erros(contexto.RequestAborted).ConfigureAwait(false);
+            var agora = tempo.GetUtcNow();
+            contexto.Response.Headers.ContentDisposition = string.Create(CultureInfo.InvariantCulture, $"attachment; filename=\"evidencia-{family}-{inicio.UtcDateTime:yyyyMMdd}-{fim.UtcDateTime:yyyyMMdd}.json\"");
+            return Results.Json(new JsonObject
+            {
+                ["family"] = family,
+                ["de"] = FormatoDoAlerta.Instante(inicio),
+                ["ate"] = FormatoDoAlerta.Instante(fim),
+                ["geradoEm"] = FormatoDoAlerta.Instante(agora),
+                ["serieDoIc"] = new JsonArray([.. serie.Select(p => (JsonNode)new JsonObject
+                {
+                    ["dia"] = FormatoDoAlerta.Instante(p.Periodo),
+                    ["validadas"] = p.Contagem.Validadas,
+                    ["invalidasSchema"] = p.Contagem.InvalidasSchema,
+                    ["ic"] = p.Contagem.Ic is { } ic ? Math.Round(ic, 4) : null,
+                })]),
+                ["erros"] = new JsonArray([.. erros.Select(e => (JsonNode)Item(e, situacoes.GetValueOrDefault(e.Erro.Chave), agora))]),
+                ["tickets"] = new JsonArray(),
+                ["avisos"] = new JsonArray(AvisoDosTickets),
+            });
+        }).ConfigureAwait(false);
+    }
+
+    private static JsonObject Item(ErroDetalhado detalhado, Dominio.Ciclo.SituacaoDoErro? situacao, DateTimeOffset agora)
+    {
+        var erro = detalhado.Erro;
+        return new JsonObject
+        {
+            ["chave"] = erro.Chave,
+            ["role"] = erro.Role,
+            ["contraparte"] = erro.Contraparte,
+            ["family"] = detalhado.Familia,
+            ["endpoint"] = erro.Endpoint,
+            ["origemRegra"] = erro.Origem,
+            ["campo"] = erro.Campo,
+            ["tipoOficial"] = erro.Tipo,
+            ["estado"] = situacao is not null ? TextosDoEstado.De(situacao.Estado) : agora - erro.PrimeiraVez < TimeSpan.FromHours(24) ? "novo" : "ativo",
+            ["primeiraVez"] = FormatoDoAlerta.Instante(erro.PrimeiraVez),
+            ["ultimaVez"] = FormatoDoAlerta.Instante(erro.UltimaVez),
+            ["primeiraEvidencia"] = erro.PrimeiraEvidencia,
+            ["corrigidoEm"] = situacao?.ResolvidoEm is { } resolvido ? FormatoDoAlerta.Instante(resolvido) : null,
+            ["esperado"] = erro.Esperado,
+            ["valorMascarado"] = erro.ValorMascarado,
+            ["caminhoExemplo"] = detalhado.Caminho,
+            ["respostas"] = detalhado.Respostas,
+            ["ocorrencias"] = detalhado.Ocorrencias,
+        };
+    }
+
+    private static JsonObject CorpoDaResposta(PosicaoDaResposta posicao, string origem, DateTimeOffset disponivelAte, JsonNode? corpo, IReadOnlyList<string> destaques) => new()
+    {
+        ["fapiInteractionId"] = posicao.TraceId,
+        ["role"] = posicao.Role,
+        ["origem"] = origem,
+        ["mascarado"] = true,
+        ["disponivelAte"] = FormatoDoAlerta.Instante(disponivelAte),
+        ["destaques"] = new JsonArray([.. destaques.Select(d => (JsonNode)d)]),
+        ["corpo"] = corpo,
+    };
+
+    /// <summary>O corpo do evento com a máscara vigente; o texto que não é JSON sai mascarado inteiro (RN41, RN42).</summary>
+    private static JsonNode? Mascarado(byte[] evento, ConfiguracaoDaMascara mascara)
+    {
+        JsonElement raiz;
+        using (var documento = JsonDocument.Parse(evento))
+        {
+            raiz = documento.RootElement.Clone();
+        }
+
+        if (!raiz.TryGetProperty("body", out var corpo) || corpo.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        var mascarador = new Mascarador(mascara);
+        if (corpo.ValueKind == JsonValueKind.String)
+        {
+            try
+            {
+                using var embutido = JsonDocument.Parse(corpo.GetString()!);
+                return mascarador.MascararPayload(embutido.RootElement.Clone());
+            }
+            catch (JsonException)
+            {
+                return Mascarador.MascararTexto(corpo.GetString()!);
+            }
+        }
+
+        return mascarador.MascararPayload(corpo);
+    }
+
+    private static IResult NaoEncontrado(HttpContext contexto, string titulo) =>
+        Problemas.Criar(contexto, StatusCodes.Status404NotFound, "nao-encontrado", titulo);
+
+    private static async Task<IResult> Tentar(HttpContext contexto, Func<Task<IResult>> acao)
+    {
+        try
+        {
+            return await acao().ConfigureAwait(false);
+        }
+        catch (Exception erro) when (erro is HttpRequestException or ClickHouseException or MongoException or TimeoutException)
+        {
+            contexto.Response.Headers.RetryAfter = "5";
+            return Problemas.Criar(contexto, StatusCodes.Status503ServiceUnavailable, "banco-indisponivel", "Banco indisponível");
+        }
+    }
+}

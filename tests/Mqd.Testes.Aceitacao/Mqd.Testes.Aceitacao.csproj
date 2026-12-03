@@ -32,6 +32,8 @@
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\regras-entre-paginas.feature" Link="Features\regras-entre-paginas.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\conformidade.feature" Link="Features\conformidade.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\alertas.feature" Link="Features\alertas.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\investigacao.feature" Link="Features\investigacao.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\reprocessamento.feature" Link="Features\reprocessamento.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

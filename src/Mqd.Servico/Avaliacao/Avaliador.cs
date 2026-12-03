@@ -102,16 +102,24 @@ public sealed partial class Avaliador(
     IRepositorioDeEstado estado,
     INotificador notificador,
     TimeProvider tempo,
-    ILogger<Avaliador> log) : BackgroundService
+    ILogger<Avaliador> log,
+    Configuracao.ConfiguracaoVigente? vigente = null) : BackgroundService
 {
     public const int InteracoesNaEvidencia = 5;
 
     private static readonly Gatilho[] DoRitmoCurto = [Gatilho.A2, Gatilho.A5];
     private static readonly Gatilho[] DoRitmoLongo = [Gatilho.A1, Gatilho.A3, Gatilho.A4];
 
-    private readonly Limiares _limiares = opcoes.Indicadores.Limiares();
-    private readonly RegrasDoCiclo _ciclo = opcoes.Indicadores.Ciclo();
-    private readonly PoliticaDeAlertas _politica = opcoes.Alertas.Politica();
+    private readonly Dominio.Configuracao.Configuracao _daImplantacao = Configuracao.FormatoDaConfiguracao.DaImplantacao(opcoes);
+
+    /// <summary>A configuração vigente, relida a cada avaliação (RN80).</summary>
+    private Dominio.Configuracao.Configuracao Atual => vigente?.Atual ?? _daImplantacao;
+
+    private Limiares LimiaresAtuais => Atual.Limiares();
+
+    private RegrasDoCiclo CicloAtual => Atual.Ciclo();
+
+    private PoliticaDeAlertas PoliticaAtual => Atual.Politica();
 
     public async Task<ResumoDaAvaliacao> AvaliarRitmoCurto(CancellationToken cancelamento)
     {
@@ -124,10 +132,10 @@ public sealed partial class Avaliador(
         {
             var anterior = guardados.GetValueOrDefault(erro.Chave);
             var observacao = new ObservacaoDoErro(erro.Chave, erro.PrimeiraVez, erro.UltimaVez, erro.PrimeiraEvidencia);
-            var validadas = CicloDoErro.PodeResolver(anterior, observacao, agora, _ciclo)
+            var validadas = CicloDoErro.PodeResolver(anterior, observacao, agora, CicloAtual)
                 ? await leitura.ValidadasDesde(erro.Role, erro.Contraparte, erro.Endpoint, erro.UltimaVez, cancelamento).ConfigureAwait(false)
                 : 0;
-            var situacao = CicloDoErro.Avaliar(anterior, observacao, validadas, agora, _ciclo);
+            var situacao = CicloDoErro.Avaliar(anterior, observacao, validadas, agora, CicloAtual);
             if (situacao != anterior)
             {
                 mudados.Add(situacao);
@@ -147,8 +155,8 @@ public sealed partial class Avaliador(
         var saude = await cliente.Saude(agora.Year, agora.Month, agora, cancelamento).ConfigureAwait(false);
         var atraso = await leitura.Atraso(agora - opcoes.Alertas.RitmoCurto, cancelamento).ConfigureAwait(false);
         var resultado = ResultadoDosGatilhos.Juntar(
-            Gatilhos.A2(paraAlerta, _politica),
-            Gatilhos.A5(saude, ultimaHora, atraso, opcoes.Alertas.AtrasoMaximo, _limiares, _politica));
+            Gatilhos.A2(paraAlerta, PoliticaAtual),
+            Gatilhos.A5(saude, ultimaHora, atraso, TimeSpan.FromMinutes(Atual.Gatilhos.AtrasoMaximoMinutos), LimiaresAtuais, PoliticaAtual));
         var resumo = await Aplicar(DoRitmoCurto, resultado, agora, cancelamento).ConfigureAwait(false);
         return resumo with { ErrosMudados = mudados.Count };
     }
@@ -160,9 +168,9 @@ public sealed partial class Avaliador(
         var transmissoras = await leitura.Agrupada(new CorteDosIndicadores(Role: Codigos.De(Role.Client)), "contraparte", agora.AddHours(-1), agora, cancelamento).ConfigureAwait(false);
         var (previa, _) = await indicadores.Previa(agora.Year, agora.Month, agora, cancelamento).ConfigureAwait(false);
         var resultado = ResultadoDosGatilhos.Juntar(
-            Gatilhos.A1(servidor, _limiares, _politica),
-            Gatilhos.A3(previa, agora.ToString("yyyy-MM", CultureInfo.InvariantCulture), _limiares, _politica),
-            Gatilhos.A4(transmissoras, _limiares, _politica));
+            Gatilhos.A1(servidor, LimiaresAtuais, PoliticaAtual),
+            Gatilhos.A3(previa, agora.ToString("yyyy-MM", CultureInfo.InvariantCulture), LimiaresAtuais, PoliticaAtual),
+            Gatilhos.A4(transmissoras, LimiaresAtuais, PoliticaAtual));
         return await Aplicar(DoRitmoLongo, resultado, agora, cancelamento).ConfigureAwait(false);
     }
 

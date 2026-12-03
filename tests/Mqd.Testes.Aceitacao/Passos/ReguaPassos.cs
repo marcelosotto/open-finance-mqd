@@ -153,12 +153,4 @@ public sealed class ReguaPassos
 
     [Then("ela deve ser validada com a versão {string}")]
     public void EntaoValidadaComAVersao(string versao) => Assert.Equal(versao, _escolhido!.VersaoSpec);
-
-    private const string MotivoDoAdiamento = "Adiado: a ativação é da spec 007 (spec 001, Assumptions).";
-
-    [Given("resultados de ontem com a régua {string}")]
-    [When("Tiago ativa a régua {string}")]
-    [Then("os resultados de ontem devem continuar com {string}")]
-    [Then("os novos resultados devem gravar {string}")]
-    public static void AdiadoComValor(string valor) => Assert.Skip($"{MotivoDoAdiamento} ({valor})");
 }

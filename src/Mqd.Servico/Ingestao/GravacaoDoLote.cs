@@ -44,21 +44,42 @@ public sealed class MetricasDoWorker : IDisposable
 /// registros do log de ingestão, e só então marca os eventos como vistos. Uma falha no meio volta o lote inteiro; o
 /// ClickHouse deduplica as linhas regravadas.
 /// </summary>
-public sealed class GravacaoDoLote(
-    OpcoesDoMqd opcoes,
-    ProcessadorDeLote respostas,
-    ProcessadorDePaginacoes paginacoes,
-    IDeduplicacao deduplicacao,
-    ICotaPorHora cota,
-    IGravadorDeLinhas gravador,
-    MetricasDoWorker metricas)
+public sealed class GravacaoDoLote
 {
-    private readonly ConfiguracaoDasAmostras _amostras = new(opcoes.AmostrasPorErro, opcoes.InteracoesPorErro);
+    private readonly OpcoesDoMqd opcoes;
+    private readonly Func<ProcessadoresDoLote> processadores;
+    private readonly IDeduplicacao deduplicacao;
+    private readonly ICotaPorHora cota;
+    private readonly IGravadorDeLinhas gravador;
+    private readonly MetricasDoWorker metricas;
+
+    /// <summary>Com os processadores fixos: a régua e a configuração da implantação.</summary>
+    public GravacaoDoLote(OpcoesDoMqd opcoes, ProcessadorDeLote respostas, ProcessadorDePaginacoes paginacoes, IDeduplicacao deduplicacao, ICotaPorHora cota, IGravadorDeLinhas gravador, MetricasDoWorker metricas)
+        : this(opcoes, Fixos(opcoes, respostas, paginacoes), deduplicacao, cota, gravador, metricas)
+    {
+    }
+
+    /// <summary>Com os processadores da régua e da configuração vigentes, lidos uma vez por lote (RN08, RN80).</summary>
+    public GravacaoDoLote(OpcoesDoMqd opcoes, ValidacaoVigente vigente, IDeduplicacao deduplicacao, ICotaPorHora cota, IGravadorDeLinhas gravador, MetricasDoWorker metricas)
+        : this(opcoes, (vigente ?? throw new ArgumentNullException(nameof(vigente))).Atuais, deduplicacao, cota, gravador, metricas)
+    {
+    }
+
+    private GravacaoDoLote(OpcoesDoMqd opcoes, Func<ProcessadoresDoLote> processadores, IDeduplicacao deduplicacao, ICotaPorHora cota, IGravadorDeLinhas gravador, MetricasDoWorker metricas)
+    {
+        this.opcoes = opcoes;
+        this.processadores = processadores;
+        this.deduplicacao = deduplicacao;
+        this.cota = cota;
+        this.gravador = gravador;
+        this.metricas = metricas;
+    }
 
     public async Task<ResumoDaGravacao> Gravar(IReadOnlyList<MensagemDoLog> mensagens, CancellationToken cancelamento)
     {
         ArgumentNullException.ThrowIfNull(mensagens);
         var kafka = opcoes.Kafka;
+        var (respostas, paginacoes, amostrasDaHora) = processadores();
         var registros = mensagens.Where(m => m.Topico == kafka.TopicoDoLogDeIngestao).Select(m => Registro(m.Valor)).OfType<JsonObject>().ToList();
         var eventos = mensagens.Where(m => m.Topico != kafka.TopicoDoLogDeIngestao).Select(m => (Mensagem: m, Id: IdDoEvento.Ler(m.Valor))).ToList();
         var vistos = await deduplicacao.Vistos(eventos.Select(e => e.Id).OfType<string>().Distinct(StringComparer.Ordinal).ToList(), cancelamento).ConfigureAwait(false);
@@ -79,12 +100,12 @@ public sealed class GravacaoDoLote(
         var interacoes = new List<JsonObject>();
         foreach (var candidata in linhas.Candidatas)
         {
-            if (await cota.Reservar(candidata.Erro.Chave("amostra"), _amostras.PorErro, cancelamento).ConfigureAwait(false))
+            if (await cota.Reservar(candidata.Erro.Chave("amostra"), amostrasDaHora.PorErro, cancelamento).ConfigureAwait(false))
             {
                 amostras.Add(candidata.Amostra);
             }
 
-            if (await cota.Reservar(candidata.Erro.Chave("xfapi"), _amostras.InteracoesPorErro, cancelamento).ConfigureAwait(false))
+            if (await cota.Reservar(candidata.Erro.Chave("xfapi"), amostrasDaHora.InteracoesPorErro, cancelamento).ConfigureAwait(false))
             {
                 interacoes.Add(candidata.Interacao);
             }
@@ -105,6 +126,13 @@ public sealed class GravacaoDoLote(
             registros.Count);
     }
 
+    private static Func<ProcessadoresDoLote> Fixos(OpcoesDoMqd opcoes, ProcessadorDeLote respostas, ProcessadorDePaginacoes paginacoes)
+    {
+        ArgumentNullException.ThrowIfNull(opcoes);
+        var fixos = new ProcessadoresDoLote(respostas, paginacoes, new ConfiguracaoDasAmostras(opcoes.AmostrasPorErro, opcoes.InteracoesPorErro));
+        return () => fixos;
+    }
+
     /// <summary>O registro já vem no formato da tabela <c>log_ingestao</c>; um que não dá para ler é pulado.</summary>
     private static JsonObject? Registro(byte[] valor)
     {
@@ -115,6 +143,41 @@ public sealed class GravacaoDoLote(
         catch (JsonException)
         {
             return null;
+        }
+    }
+}
+
+/// <summary>Os processadores de um lote: uma régua e uma configuração só.</summary>
+public sealed record ProcessadoresDoLote(ProcessadorDeLote Respostas, ProcessadorDePaginacoes Paginacoes, ConfiguracaoDasAmostras Amostras);
+
+/// <summary>
+/// Os processadores da régua ativa e da configuração vigente (amostragem, máscara, limites), montados de novo só quando
+/// uma delas muda (RN08, RN80). O lote em andamento termina com os que leu.
+/// </summary>
+public sealed class ValidacaoVigente(Configuracao.ConfiguracaoVigente vigente, ILeituraDaPrimeiraPagina primeiraPagina, OpcoesDoMqd opcoes, TimeProvider tempo)
+{
+    private readonly Lock _trava = new();
+    private (Dominio.Regua.Regua Regua, Dominio.Configuracao.Configuracao Configuracao, ProcessadoresDoLote Processadores)? _montados;
+
+    public ProcessadoresDoLote Atuais()
+    {
+        var regua = vigente.Regua;
+        var configuracao = vigente.Atual;
+        lock (_trava)
+        {
+            if (_montados is { } montados && ReferenceEquals(montados.Regua, regua) && ReferenceEquals(montados.Configuracao, configuracao))
+            {
+                return montados.Processadores;
+            }
+
+            var validacao = new Validacao.ConfiguracaoDaValidacao(configuracao.Limites.LimiteDoCorpoEmBytes, configuracao.Amostragens(), configuracao.Mascaras());
+            var validador = new Validacao.ValidadorDeResposta(regua, validacao, tempo);
+            var processadores = new ProcessadoresDoLote(
+                new ProcessadorDeLote(regua, regua.CommitDasSpecs, validador, opcoes, tempo),
+                new ProcessadorDePaginacoes(regua, primeiraPagina, tempo),
+                configuracao.Amostras());
+            _montados = (regua, configuracao, processadores);
+            return processadores;
         }
     }
 }

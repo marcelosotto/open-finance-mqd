@@ -1,0 +1,321 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Mqd.Regua.Geracao;
+using Mqd.Servico;
+using Mqd.Servico.Api;
+using Mqd.Servico.Configuracao;
+using Mqd.Servico.Estado;
+using Mqd.Servico.Indicadores;
+using Mqd.Servico.Ingestao;
+
+namespace Mqd.Testes;
+
+/// <summary>As colunas lidas do gravador em memória, com a semântica de <c>FINAL</c>: a última linha de cada chave vale.</summary>
+internal static class LinhasEmMemoria
+{
+    public static string Texto(JsonObject linha, string coluna) => linha[coluna]?.ToString() ?? "";
+
+    public static long Inteiro(JsonObject linha, string coluna) => linha[coluna] is JsonValue v && v.TryGetValue<long>(out var n) ? n : long.TryParse(Texto(linha, coluna), CultureInfo.InvariantCulture, out var lido) ? lido : 0;
+
+    public static DateTimeOffset Instante(JsonObject linha, string coluna) =>
+        DateTimeOffset.ParseExact(Texto(linha, coluna), "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+
+    public static IEnumerable<JsonObject> Finais(GravadorEmMemoria gravador, string tabela, params string[] chave) =>
+        gravador.Linhas(tabela).GroupBy(l => string.Join('|', chave.Select(c => Texto(l, c)))).Select(g => g.Last());
+}
+
+/// <summary>As leituras de <c>validacoes</c> e <c>erros_validacao</c> da API sobre o gravador em memória.</summary>
+internal sealed class ResultadosEmMemoria(GravadorEmMemoria gravador) : ILeituraDeResultados
+{
+    private static readonly string[] ChaveDoErro = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
+
+    public Task<IReadOnlyList<JsonObject>> Validacoes(string fapiInteractionId, string? role, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<JsonObject>>([.. Validacoes().Where(l => LinhasEmMemoria.Texto(l, "trace_id") == fapiInteractionId && (role is null || LinhasEmMemoria.Texto(l, "role") == role)).OrderBy(l => LinhasEmMemoria.Texto(l, "role"), StringComparer.Ordinal).Select(Resumo)]);
+
+    public Task<IReadOnlyList<JsonObject>> ErrosDaValidacao(string fapiInteractionId, string role, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<JsonObject>>([.. Erros().Where(l => LinhasEmMemoria.Texto(l, "trace_id") == fapiInteractionId && LinhasEmMemoria.Texto(l, "role") == role)
+            .Select(l => new JsonObject
+            {
+                ["origem_regra"] = LinhasEmMemoria.Texto(l, "origem_regra"),
+                ["campo"] = LinhasEmMemoria.Texto(l, "campo"),
+                ["tipo_oficial"] = LinhasEmMemoria.Texto(l, "tipo_oficial"),
+                ["palavra_chave"] = LinhasEmMemoria.Texto(l, "palavra_chave"),
+                ["ocorrencias"] = LinhasEmMemoria.Inteiro(l, "ocorrencias"),
+                ["caminho_exemplo"] = LinhasEmMemoria.Texto(l, "caminho_exemplo"),
+                ["valor_mascarado"] = LinhasEmMemoria.Texto(l, "valor_mascarado"),
+                ["esperado"] = LinhasEmMemoria.Texto(l, "esperado"),
+            })]);
+
+    public Task<IReadOnlyList<JsonObject>> Erros(string? role, string? contraparte, string? endpoint, int limite, int deslocamento, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<JsonObject>>([.. Erros()
+            .Where(l => (role is null || LinhasEmMemoria.Texto(l, "role") == role) && (contraparte is null || LinhasEmMemoria.Texto(l, "contraparte") == contraparte) && (endpoint is null || LinhasEmMemoria.Texto(l, "endpoint") == endpoint))
+            .GroupBy(l => string.Join('|', ChaveDoErro.Select(c => LinhasEmMemoria.Texto(l, c))))
+            .Select(g =>
+            {
+                var ordem = g.OrderBy(l => LinhasEmMemoria.Instante(l, "timestamp")).ToList();
+                var linha = new JsonObject();
+                foreach (var coluna in ChaveDoErro)
+                {
+                    linha[coluna] = LinhasEmMemoria.Texto(ordem[0], coluna);
+                }
+
+                linha["primeira"] = LinhasEmMemoria.Instante(ordem[0], "timestamp").ToUnixTimeMilliseconds();
+                linha["ultima"] = LinhasEmMemoria.Instante(ordem[^1], "timestamp").ToUnixTimeMilliseconds();
+                linha["evidencia"] = LinhasEmMemoria.Texto(ordem[0], "trace_id");
+                linha["ocorrencias"] = ordem.Sum(l => LinhasEmMemoria.Inteiro(l, "ocorrencias"));
+                linha["respostas"] = (long)ordem.Count;
+                return linha;
+            })
+            .OrderByDescending(l => l["ultima"]!.GetValue<long>()).Skip(deslocamento).Take(limite + 1)]);
+
+    public Task<IReadOnlyList<JsonObject>> Consultar(CriterioDaConsulta criterio, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<JsonObject>>([.. Validacoes()
+            .Where(l => LinhasEmMemoria.Instante(l, "timestamp") >= criterio.De && LinhasEmMemoria.Instante(l, "timestamp") < criterio.Ate && (criterio.Role is null || LinhasEmMemoria.Texto(l, "role") == criterio.Role))
+            .Where(l => criterio.Valores.Contains(criterio.Tipo switch
+            {
+                "documentHashes" => $"{LinhasEmMemoria.Texto(l, "document_hash")}|{LinhasEmMemoria.Texto(l, "hmac_key_version")}",
+                "accountHashes" => $"{LinhasEmMemoria.Texto(l, "account_hash")}|{LinhasEmMemoria.Texto(l, "hmac_key_version")}",
+                "consentId" => LinhasEmMemoria.Texto(l, "consent_id"),
+                _ => LinhasEmMemoria.Texto(l, "trace_id"),
+            }))
+            .OrderByDescending(l => LinhasEmMemoria.Instante(l, "timestamp")).Skip(criterio.Deslocamento).Take(criterio.Limite + 1).Select(Resumo)]);
+
+    public Task<bool> Disponivel(CancellationToken cancelamento) => Task.FromResult(true);
+
+    private IEnumerable<JsonObject> Validacoes() => LinhasEmMemoria.Finais(gravador, "validacoes", "role", "trace_id");
+
+    private IEnumerable<JsonObject> Erros() => LinhasEmMemoria.Finais(gravador, "erros_validacao", "role", "contraparte", "endpoint", "campo", "tipo_oficial", "origem_regra", "trace_id");
+
+    private static JsonObject Resumo(JsonObject l)
+    {
+        var resumo = new JsonObject
+        {
+            ["ts"] = LinhasEmMemoria.Instante(l, "timestamp").ToUnixTimeMilliseconds(),
+            ["vem"] = LinhasEmMemoria.Instante(l, "validado_em").ToUnixTimeMilliseconds(),
+            ["erros_de_negocio"] = LinhasEmMemoria.Inteiro(l, "erros_negocio") + LinhasEmMemoria.Inteiro(l, "erros_paginacao"),
+            ["erros_schema"] = LinhasEmMemoria.Inteiro(l, "erros_schema"),
+            ["erros_cabecalho"] = LinhasEmMemoria.Inteiro(l, "erros_cabecalho"),
+        };
+        foreach (var coluna in new[] { "trace_id", "role", "source", "client_org_id", "server_org_id", "familia", "endpoint", "versao_api", "consent_id", "resultado", "motivo", "regua_id", "commit_specs", "schema_hash", "versao_spec" })
+        {
+            resumo[coluna] = LinhasEmMemoria.Texto(l, coluna);
+        }
+
+        return resumo;
+    }
+}
+
+/// <summary>As leituras da investigação sobre o gravador em memória, com o TTL das amostras pelo relógio.</summary>
+internal sealed class InvestigacaoEmMemoria(GravadorEmMemoria gravador, TimeProvider tempo, int amostrasDias = 7) : ILeituraDaInvestigacao
+{
+    private static readonly string[] ColunasDaChave = ["role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial"];
+
+    public Task<ErroDetalhado?> Erro(PartesDaChave partes, CancellationToken cancelamento) =>
+        Task.FromResult(Agregados(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte).FirstOrDefault());
+
+    public Task<IReadOnlyList<ErroDetalhado>> ErrosDaFamilia(string role, string familia, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<ErroDetalhado>>([.. Agregados(l => LinhasEmMemoria.Texto(l, "role") == role && LinhasEmMemoria.Texto(l, "familia") == familia
+            && LinhasEmMemoria.Instante(l, "timestamp") >= de && LinhasEmMemoria.Instante(l, "timestamp") < ate).OrderBy(e => e.Erro.PrimeiraVez)]);
+
+    public Task<IReadOnlyList<string>> Contrapartes(PartesDaChave partes, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Erros().Where(l => Da(partes, l)).Select(l => LinhasEmMemoria.Texto(l, "contraparte")).Distinct().Order(StringComparer.Ordinal)]);
+
+    public Task<IReadOnlyList<(DateTimeOffset Hora, IReadOnlyList<string> Ids)>> InteracoesPorHora(PartesDaChave partes, DateTimeOffset de, DateTimeOffset ate, int porHora, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<(DateTimeOffset, IReadOnlyList<string>)>>([.. LinhasEmMemoria.Finais(gravador, "xfapi_por_erro", "role", "contraparte", "endpoint", "origem_regra", "campo", "tipo_oficial", "hora", "trace_id")
+            .Where(l => Da(partes, l) && LinhasEmMemoria.Texto(l, "contraparte") == partes.Contraparte && LinhasEmMemoria.Instante(l, "hora") >= de && LinhasEmMemoria.Instante(l, "hora") < ate)
+            .GroupBy(l => LinhasEmMemoria.Instante(l, "hora"))
+            .OrderByDescending(g => g.Key)
+            .Select(g => (g.Key, (IReadOnlyList<string>)[.. g.OrderByDescending(l => LinhasEmMemoria.Instante(l, "timestamp")).Take(porHora).Select(l => LinhasEmMemoria.Texto(l, "trace_id"))]))]);
+
+    public Task<IReadOnlyList<PosicaoDaResposta>> Posicoes(string traceId, string? role, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<PosicaoDaResposta>>([.. LinhasEmMemoria.Finais(gravador, "validacoes", "role", "trace_id")
+            .Where(l => LinhasEmMemoria.Texto(l, "trace_id") == traceId && (role is null || LinhasEmMemoria.Texto(l, "role") == role))
+            .Select(l => new PosicaoDaResposta(
+                traceId, LinhasEmMemoria.Texto(l, "role"), LinhasEmMemoria.Instante(l, "timestamp"), LinhasEmMemoria.Texto(l, "resultado"),
+                LinhasEmMemoria.Texto(l, "log_topico"), (int)LinhasEmMemoria.Inteiro(l, "log_particao"), LinhasEmMemoria.Inteiro(l, "log_offset")))]);
+
+    public Task<string?> Amostra(string traceId, string role, CancellationToken cancelamento) =>
+        Task.FromResult(gravador.Linhas("amostras")
+            .Where(l => LinhasEmMemoria.Texto(l, "trace_id") == traceId && LinhasEmMemoria.Texto(l, "role") == role && LinhasEmMemoria.Instante(l, "timestamp").AddDays(amostrasDias) > tempo.GetUtcNow())
+            .Select(l => LinhasEmMemoria.Texto(l, "payload_mascarado")).FirstOrDefault());
+
+    public Task<IReadOnlyList<string>> Caminhos(string traceId, string role, CancellationToken cancelamento) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Erros().Where(l => LinhasEmMemoria.Texto(l, "trace_id") == traceId && LinhasEmMemoria.Texto(l, "role") == role)
+            .Select(l => LinhasEmMemoria.Texto(l, "caminho_exemplo")).Where(c => c.Length > 0).Distinct().Order(StringComparer.Ordinal)]);
+
+    private static bool Da(PartesDaChave partes, JsonObject l) =>
+        LinhasEmMemoria.Texto(l, "role") == partes.Role && LinhasEmMemoria.Texto(l, "endpoint") == partes.Endpoint && LinhasEmMemoria.Texto(l, "origem_regra") == partes.Origem
+        && LinhasEmMemoria.Texto(l, "campo") == partes.Campo && LinhasEmMemoria.Texto(l, "tipo_oficial") == partes.Tipo;
+
+    private IEnumerable<JsonObject> Erros() => LinhasEmMemoria.Finais(gravador, "erros_validacao", "role", "contraparte", "endpoint", "campo", "tipo_oficial", "origem_regra", "trace_id");
+
+    private IEnumerable<ErroDetalhado> Agregados(Func<JsonObject, bool> filtro) =>
+        Erros().Where(filtro)
+            .GroupBy(l => string.Join('|', ColunasDaChave.Select(c => LinhasEmMemoria.Texto(l, c))))
+            .Select(g =>
+            {
+                var ordem = g.OrderBy(l => LinhasEmMemoria.Instante(l, "timestamp")).ToList();
+                var (primeira, ultima) = (ordem[0], ordem[^1]);
+                return new ErroDetalhado(
+                    new ErroObservado(
+                        LinhasEmMemoria.Texto(primeira, "role"), LinhasEmMemoria.Texto(primeira, "contraparte"), LinhasEmMemoria.Texto(primeira, "endpoint"),
+                        LinhasEmMemoria.Texto(primeira, "origem_regra"), LinhasEmMemoria.Texto(primeira, "campo"), LinhasEmMemoria.Texto(primeira, "tipo_oficial"),
+                        LinhasEmMemoria.Instante(primeira, "timestamp"), LinhasEmMemoria.Instante(ultima, "timestamp"), LinhasEmMemoria.Texto(primeira, "trace_id"),
+                        LinhasEmMemoria.Texto(ultima, "esperado"), LinhasEmMemoria.Texto(ultima, "valor_mascarado")),
+                    LinhasEmMemoria.Texto(primeira, "familia"),
+                    LinhasEmMemoria.Texto(ultima, "caminho_exemplo"),
+                    ordem.Select(l => LinhasEmMemoria.Texto(l, "trace_id")).Distinct().Count(),
+                    ordem.Sum(l => LinhasEmMemoria.Inteiro(l, "ocorrencias")));
+            });
+}
+
+/// <summary>O log do MQD em memória: o valor de cada evento pela posição, com o que já saiu da retenção removível.</summary>
+internal sealed class LogDoCorpoEmMemoria : ILeituraDoLog
+{
+    private readonly Dictionary<(string, int, long), byte[]> _eventos = [];
+
+    public int Leituras { get; private set; }
+
+    public void Guardar(string topico, int particao, long offset, byte[] valor)
+    {
+        lock (_eventos)
+        {
+            _eventos[(topico, particao, offset)] = valor;
+        }
+    }
+
+    public Task<byte[]?> Ler(string topico, int particao, long offset, CancellationToken cancelamento)
+    {
+        lock (_eventos)
+        {
+            Leituras++;
+            return Task.FromResult(_eventos.GetValueOrDefault((topico, particao, offset)));
+        }
+    }
+}
+
+/// <summary>
+/// A API do MQD com tudo em memória: indicadores, estado, investigação, log, configuração e catálogo de réguas, mais o
+/// worker que grava eventos pela régua e configuração vigentes.
+/// </summary>
+internal sealed class ApiEmMemoria : IDisposable
+{
+    private readonly Fabrica _fabrica;
+    private long _offset;
+
+    public ApiEmMemoria(DateTimeOffset agora, params Dominio.Regua.Regua[] reguasExtras)
+    {
+        Avaliacao = new AvaliacaoEmMemoria(agora, opcoes: new OpcoesDoMqd { TokenDeServico = EventosDeTeste.Token });
+        Catalogo = new CatalogoDeReguas([FormatoDaRegua.Embutida(), .. reguasExtras]);
+        Vigente = new ConfiguracaoVigente(Avaliacao.Opcoes, Catalogo, Configuracao);
+        Resultados = new ResultadosEmMemoria(Avaliacao.Gravador);
+        Investigacao = new InvestigacaoEmMemoria(Avaliacao.Gravador, Avaliacao.Tempo);
+        var estado = new EstadoEmMemoria();
+        Worker = new GravacaoDoLote(Avaliacao.Opcoes, new ValidacaoVigente(Vigente, Avaliacao.Gravador, Avaliacao.Opcoes, Avaliacao.Tempo), estado, estado, Avaliacao.Gravador, new MetricasDoWorker());
+        Avaliador = new Mqd.Servico.Avaliacao.Avaliador(
+            Avaliacao.Opcoes, Avaliacao.Leitura, Avaliacao.Indicadores, Avaliacao.Cliente, Avaliacao.Repositorio, Avaliacao.Notificador, Avaliacao.Tempo,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Mqd.Servico.Avaliacao.Avaliador>.Instance, Vigente);
+        _fabrica = new Fabrica(this);
+    }
+
+    public AvaliacaoEmMemoria Avaliacao { get; }
+
+    public Microsoft.Extensions.Time.Testing.FakeTimeProvider Tempo => Avaliacao.Tempo;
+
+    public GravadorEmMemoria Gravador => Avaliacao.Gravador;
+
+    public IRepositorioDeEstado Estado => Avaliacao.Repositorio;
+
+    public ConfiguracaoEmMemoria Configuracao { get; } = new();
+
+    public CatalogoDeReguas Catalogo { get; }
+
+    public ConfiguracaoVigente Vigente { get; }
+
+    public ResultadosEmMemoria Resultados { get; }
+
+    public InvestigacaoEmMemoria Investigacao { get; }
+
+    public LogDoCorpoEmMemoria Log { get; } = new();
+
+    public GravacaoDoLote Worker { get; }
+
+    /// <summary>O avaliador que lê a configuração vigente (RN80).</summary>
+    public Mqd.Servico.Avaliacao.Avaliador Avaliador { get; }
+
+    public void Dispose() => _fabrica.Dispose();
+
+    /// <summary>Grava os eventos pelo worker, com o <c>timestamp</c> dado, e guarda cada um no log pela posição.</summary>
+    public async Task<ResumoDaGravacao> Gravar(DateTimeOffset quando, params JsonObject[] eventos)
+    {
+        var mensagens = eventos.Select(e =>
+        {
+            e["timestamp"] = quando.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            var bytes = Encoding.UTF8.GetBytes(e.ToJsonString());
+            var offset = Interlocked.Increment(ref _offset);
+            Log.Guardar("mqd.resposta.capturada", 0, offset, bytes);
+            return new MensagemDoLog("mqd.resposta.capturada", 0, offset, bytes);
+        }).ToList();
+        return await Worker.Gravar(mensagens, CancellationToken.None);
+    }
+
+    public async Task<(HttpStatusCode Status, JsonNode? Corpo, HttpResponseMessage Resposta)> Pedir(HttpMethod metodo, string caminho, JsonNode? corpo = null, IReadOnlyDictionary<string, string>? cabecalhos = null)
+    {
+        using var cliente = _fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", EventosDeTeste.Token);
+        using var pedido = new HttpRequestMessage(metodo, new Uri(caminho, UriKind.Relative));
+        pedido.Headers.Add("X-Correlation-Id", "c-1");
+        pedido.Headers.Add("X-Usuario", "tiago");
+        pedido.Headers.Add("X-Perfil", "configuracao");
+        foreach (var (nome, valor) in cabecalhos ?? new Dictionary<string, string>())
+        {
+            pedido.Headers.Remove(nome);
+            pedido.Headers.TryAddWithoutValidation(nome, valor);
+        }
+
+        if (corpo is not null)
+        {
+            pedido.Content = new StringContent(corpo.ToJsonString(), Encoding.UTF8, "application/json");
+        }
+
+        var resposta = await cliente.SendAsync(pedido, CancellationToken.None);
+        var texto = await resposta.Content.ReadAsStringAsync(CancellationToken.None);
+        return (resposta.StatusCode, texto.Length > 0 ? JsonNode.Parse(texto) : null, resposta);
+    }
+
+    private sealed class LagFixo : ILagDoLog
+    {
+        public Task<long?> Lag(CancellationToken cancelamento) => Task.FromResult<long?>(0);
+    }
+
+    private sealed class Fabrica(ApiEmMemoria api) : WebApplicationFactory<Mqd.Host.MarcaDoHost>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("Mqd:Papeis", "api");
+            builder.UseSetting("Mqd:TokenDeServico", EventosDeTeste.Token);
+            builder.UseSetting("Mqd:ClickHouse:Url", "http://127.0.0.1:1/");
+            builder.ConfigureServices(s =>
+            {
+                s.AddSingleton<TimeProvider>(api.Tempo);
+                s.AddSingleton(api.Avaliacao.Opcoes);
+                s.AddSingleton<ILeituraDeIndicadores>(api.Avaliacao.Leitura);
+                s.AddSingleton(api.Estado);
+                s.AddSingleton<IClienteOficial>(api.Avaliacao.Cliente);
+                s.AddSingleton<ILagDoLog>(new LagFixo());
+                s.AddSingleton<ILeituraDeResultados>(api.Resultados);
+                s.AddSingleton<ILeituraDaInvestigacao>(api.Investigacao);
+                s.AddSingleton<ILeituraDoLog>(api.Log);
+                s.AddSingleton<IRepositorioDeConfiguracao>(api.Configuracao);
+                s.AddSingleton(api.Catalogo);
+                s.AddSingleton(api.Vigente);
+            });
+        }
+    }
+}
